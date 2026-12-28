@@ -13,7 +13,7 @@ const IC = { train: svg('<path d="M3 12h18M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 const nice = s => { const t = parseYmd(s); return isNaN(t) ? '' : t.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };
-const ago = s => { const n = Math.round((parseYmd(ymd(new Date())) - parseYmd(s)) / 864e5); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n > 1 && n < 14 ? n + ' days ago' : nice(s); };
+const ago = s => { const n = Math.round((parseYmd(ymd(new Date())) - parseYmd(s)) / 864e5); return n === 0 ? 'today' : n === 1 ? 'yesterday' : n > 1 && n < 14 ? n + ' days ago' : dayOf(s); };
 const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 
 // --- helpers on the draft --------------------------------------------------------------
