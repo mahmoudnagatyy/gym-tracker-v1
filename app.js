@@ -77,7 +77,8 @@ const nextPart = (p, from) => { const n = p.steps.length; for (let j = 0; j < n;
 function put(ex, i, steps, rpe, edit, now, open) {
   const old = ex.sets[i], more = old && old.open, m = steps[0], s = Object.assign(step(m), { r: m.sec ? 0 : num(m.r), rpe: rpe || null, at: edit || more ? (old || {}).at || null : D.editing ? null : new Date().toISOString() });
   if (steps.length > 1) s.drops = steps.slice(1).map(x => Object.assign(step(x), x.sec ? { r: 0 } : {}));
-  if (edit || more) { if (old && old.restMs) s.restMs = old.restMs; } else if (!D.editing && D.lastLogAt && now - D.lastLogAt < 9e5) s.restMs = now - D.lastLogAt;
+  if (edit || more) { if (old && old.restMs) s.restMs = old.restMs; if (old && old.gp) s.gp = old.gp; } else if (!D.editing && D.lastLogAt && now - D.lastLogAt < 9e5) s.restMs = now - D.lastLogAt;
+  if (open && open.length && !more && !edit && s.restMs) s.gp = steps.length;
   if (open && open.length) s.open = open.map(x => Object.assign(step(x), x.x ? { x: true } : {}));
   while (ex.sets.length < i) ex.sets.push({ w: 0, r: 0, rpe: null });
   ex.sets[i] = s; ex.maxSets = Math.max(ex.maxSets, i + 1); return s;
@@ -139,7 +140,8 @@ function finish() {
     if (rows.length) list.push({ name: e.name, muscle: m, rows }); if (top && was && num(top.w) > num(was.w) && (!rec || top.w - was.w > rec.by)) rec = { name: e.name, x: { w: top.w, r: top.r }, by: top.w - was.w }; if (top && (!best || topSet([best.x, top]) === top)) best = { name: e.name, x: { w: top.w, r: top.r } };
   });
   const idle = D.lastLogAt && Date.now() - D.lastLogAt > 18e5, kept = Data.keepAdded(D); D.type = kept.id; wn.sort((a, b) => b.kg - a.kg);
-  S.end = { type: D.type, label: title(D), wins: wn, rec, best, list, kept: kept.n, mus: Object.entries(mus).sort((a, b) => b[1] - a[1]), diff: known ? Math.round(diff) : null, plan: total(), sets: list.reduce((n, e) => n + e.rows.length, 0), kg: Math.round(D.exercises.reduce((n, e) => n + exVolume(e), 0)), min: Math.max(1, Math.round(((idle ? D.lastLogAt : Date.now()) - D.startMs) / 6e4)) };
+  const rs = mid(D.exercises.flatMap(e => e.ss ? [] : restsOf(doneSets(e))));
+  S.end = { rest: rs, type: D.type, label: title(D), wins: wn, rec, best, list, kept: kept.n, mus: Object.entries(mus).sort((a, b) => b[1] - a[1]), diff: known ? Math.round(diff) : null, plan: total(), sets: list.reduce((n, e) => n + e.rows.length, 0), kg: Math.round(D.exercises.reduce((n, e) => n + exVolume(e), 0)), min: Math.max(1, Math.round(((idle ? D.lastLogAt : Date.now()) - D.startMs) / 6e4)) };
   D.duration = S.end.min; const out = Data.finish(clone(D)); S.end.id = out.session.id; S.end.lost = !out.saved; D = null; save(); Vault.flush(); S.hold = null; S.sheet = null; S.pick = null; S.view = 'done'; awake(false);
   render(() => { const b = $('.moment b'); Fx.count(b, +b.dataset.n, 900); Fx.move($('.fin .hw'), [{ transform: 'scale(.86)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 620 }); if (wn.length || S.end.rec) Fx.win(Fx.mid(b), '', null); document.querySelectorAll('.fin .up3').forEach((e, i) => Fx.rise(e, 22, 520 + i * 110)); });
 }
@@ -159,15 +161,15 @@ function picks(q, near, taken, lastOf) {
 // A name nobody has used yet gets its muscle from the person, never from a guess.
 const real = name => { const a = ALIAS[norm(name)]; return a && !(Data.settings.names || {})[a] ? a : name.trim().replace(/\s+/g, ' ').replace(/^./, c => c.toUpperCase()); };
 const isNew = name => !metaOf(name) && Data.muscle(name) === 'Other' && !(Data.settings.muscles || {})[name];
-function addEx(name, mu) {
+function addEx(name, mu, quiet) {
   name = real(name); if (!name || inPlay(name)) return; if (mu == null && isNew(name)) { S.arg = { name, then: 'add' }; S.sheet = 'muscle'; drop(); return render(); }
   if (mu && mu !== 'Other') Data.setMuscle(name, mu); const m = metaOf(name) || {}, l = Data.last(name, Data.workout(D.type));
   D.exercises.push({ name, primary: mu || Data.muscle(name), secondary: m.secondary || 'General', reps: '8-12', ss: null, maxSets: l ? l.sets.length : 1, sets: [], notes: '', add: true, keep: S.keep }); if (!l) D.exercises[D.exercises.length - 1].free = true;
-  const kept = S.keep; D.active = D.exercises.length - 1; S.sheet = null; S.arg = null; S.q = ''; fill(); save(); render(); if (!l) typeIn('w'); if (!kept) toast(`${name}, just for today`);
+  const kept = S.keep; D.active = D.exercises.length - 1; S.sheet = null; S.arg = null; S.q = ''; fill(); save(); render(); if (quiet) return; if (!l) typeIn('w'); if (!kept) toast(`${name}, just for today`);
 }
 
 // Sets already logged stay under the exercise they were done on; the new one takes what is left.
-function swapTo(name) {
+function swapTo(name, quiet) {
   const ex = cur(), i = D.active, done = doneSets(ex); done.forEach(x => { delete x.open; }); const left = Math.max(1, target(ex) - done.length), full = real(name);
   const back = D.exercises.find(e => e !== ex && e.name === full && e.name === ex.was);
   if (back) { back.maxSets += target(ex) - done.length; if (done.length) { ex.sets = done; ex.maxSets = done.length; } else D.exercises.splice(i, 1); D.active = D.exercises.indexOf(back); }
@@ -177,7 +179,7 @@ function swapTo(name) {
     if (done.length) { ex.sets = done; ex.maxSets = done.length; D.exercises.splice(i + 1, 0, to); D.active = i + 1; } else D.exercises[i] = to;
   }
   const kept = S.keep; S.sheet = null; S.q = ''; S.keep = false; S.at = 0; fill(); const fresh = !prevOf(cur()).sets.length && !num(D.pad.steps[0].w);
-  save(); render(CHANGED); if (fresh) typeIn('w'); toast(kept ? `${full} is in ${(Data.workout(D.type) || {}).day || 'this workout'} from now on` : `${full}, just for today`);
+  save(); render(CHANGED); if (quiet) return; if (fresh) typeIn('w'); toast(kept ? `${full} is in ${(Data.workout(D.type) || {}).day || 'this workout'} from now on` : `${full}, just for today`);
 }
 const CHANGED = Object.assign(() => Fx.change(app), { still: true });
 function renameTo(name) {
@@ -195,6 +197,7 @@ function heard() { const pr = prevOf(cur()).sets, at = slots(14); const half = D
 function writeLog() {
   const sets = heard(), ex = cur(), p = D.pad, now = Date.now(); if (!sets.length || sets.some(s => !isDone(s)) || now - lastTap < 350) return; lastTap = now; wake();
   const at = slots(sets.length); const had = p.edit ? [] : p.steps.filter(x => x.d); sets.forEach((s, k) => put(ex, at[k], (k ? [] : had).concat(stepsOf(s)), k ? null : p.rpe, p.edit && !k, now));
+  if (sets.length > 1) at.forEach((i, k) => { if (k || !p.edit) delete ex.sets[i].restMs; });   // several sets written at once: nobody knows the rest between them
   S.sheet = null; S.txt = ''; S.flip = false; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); render(); after(ex, at, p.edit && sets.length === 1, now);
 }
 function reading() {
@@ -207,9 +210,10 @@ const picklist = () => {
   const k = S.sheet, ex = k === 'swap' ? cur() : null, w = k === 'wadd' ? S.back.arg.w : null, home = w || (D && Data.workout(D.type)), q = S.q.trim(), taken = w ? n => w.exercises.some(e => norm(e.name) === norm(n)) : n => inPlay(n);
   const near = ex ? new Set([muscleOf(ex)]) : trains(w || Object.assign({}, home, { exercises: home.exercises.concat(D.exercises) })), l = picks(q, near, taken, n => { const p = Data.last(n, home), t = p && topSet(p.sets.filter(isDone)); return t ? `${num(t.w) ? kg(t.w) + ' kg' : 'Body'} × ${reps(t)}` : ''; });
   const act = { swap: 'swapto', add: 'addto', wadd: 'waddto' }[k], exact = q && l.some(x => norm(x.name) === norm(q) || x.name === ALIAS[norm(q)]), busy = q && taken(real(q)), r = x => `<button class="line pick" data-a="${act}" data-n="${esc(x.name)}">${tile(x.primary)}<p><b>${esc(x.name)}</b><span>${x.last ? `Last ${x.last}` : x.primary === 'Other' ? '' : esc(x.primary)}</span></p></button>`;
+  const top = ex && !q && !D.editing ? smart() : '', up = new Set(top ? alts(ex.name, swapOpts()).map(x => x.n) : []); if (top) for (let i = l.length; i--;) if (up.has(l[i].name)) l.splice(i, 1);
   const a = l.filter(x => near.has(x.primary) && x.last), b = l.filter(x => near.has(x.primary) && !x.last), c = l.filter(x => !near.has(x.primary)), was = ex && ex.was && !q && (!inPlay(ex.was) || D.exercises.some(e => e !== ex && e.name === ex.was)) ? `<button class="line pick" data-a="swapto" data-n="${esc(ex.was)}">${tile(muscleOf(ex))}<p><b>Back to ${esc(ex.was)}</b></p></button>` : '', g = (t, m) => m.length ? `<h3>${t}</h3>${m.map(r).join('')}` : '';
   const nm = ex ? esc(muscleOf(ex)) : near.size ? `For ${esc(title(home))}` : 'All exercises';
-  return `${busy ? `<p class="mute sm">That one is already in ${w ? 'this' : 'today’s'} workout.</p>` : q && !exact ? `<button class="line pick" data-a="${act}" data-n="${esc(q)}"><i class="new">${IC.plus}</i><p><b>${ex ? 'Use' : 'Add'} “${esc(q)}”</b><span>New exercise</span></p></button>` : ''}${was}${ex ? g(nm, a.concat(b)) : g('You did these before', a) + g(nm, b)}${g(near.size ? 'Other muscles' : 'All exercises', c)}`;
+  return `${busy ? `<p class="mute sm">That one is already in ${w ? 'this' : 'today’s'} workout.</p>` : q && !exact ? `<button class="line pick" data-a="${act}" data-n="${esc(q)}"><i class="new">${IC.plus}</i><p><b>${ex ? 'Use' : 'Add'} “${esc(q)}”</b><span>New exercise</span></p></button>` : ''}${was}${top}${ex ? g(top && up.size ? `More for ${nm.toLowerCase()}` : nm, a.concat(b)) : g('You did these before', a) + g(nm, b)}${g(near.size ? 'Other muscles' : 'All exercises', c)}`;
 };
 
 // --- the one screen --------------------------------------------------------------------------
@@ -255,13 +259,15 @@ function headline(p, l) {                         // the only sentence on the ca
   const g = gain(Object.assign({}, st, { drops: null }), Object.assign({}, ref, { drops: null }));
   return g && g.up ? ['up', `${g.text} on last time`] : ['', `Last time ${short(ref)}`];
 }
+const lastSet = () => { let b = null; D.exercises.forEach((e, k) => e.sets.forEach((s, i) => { if (isDone(s) && s.at && (!b || s.at > b.s.at)) b = { s, i, k }; })); return b; };
 function foot(ex, p) {
   const nx = nextEx(), end = D.editing ? 'Save changes' : 'Finish workout';
-  const r = D.rest && !D.editing ? `<div class="rest" id="rest"><s></s><span>Rest</span><b id="rst"></b><button data-a="restadd">+15 s</button><button data-a="restskip">Skip</button></div>` : '';
-  if (p.rest) return `<div class="foot">${r}<div class="act">${nx >= 0 ? `<button class="go" id="main" data-a="go" data-i="${nx}">Next exercise</button>` : `<button class="go" id="main" data-a="finish">${end}</button>`}</div><div class="nxs"><button class="nx" data-a="extra">One more set</button>${nx < 0 ? '<button class="nx" data-a="add">Add exercise</button>' : ''}</div></div>`;
+  const l1 = D.rest && lastSet(), was = l1 && l1.i ? restOf(l1.s) : null;                    // what you really rested before the set just logged
+  const r = D.rest && !D.editing ? `<div class="rest" id="rest"><s></s><span>Rest${was ? `<small>You rested about ${mmss(was)}</small>` : ''}</span><b id="rst"></b><button data-a="restadd">+15 s</button><button data-a="restskip">Skip</button></div>` : '';
+  if (p.rest) return `<div class="foot">${saidBar()}${r}<div class="act">${micBtn()}${nx >= 0 ? `<button class="go" id="main" data-a="go" data-i="${nx}">Next exercise</button>` : `<button class="go" id="main" data-a="finish">${end}</button>`}</div><div class="nxs"><button class="nx" data-a="extra">One more set</button>${nx < 0 ? '<button class="nx" data-a="add">Add exercise</button>' : ''}</div></div>`;
   const st = p.steps[p.k], many = p.steps.length > 1, got = p.steps.some(x => x.d);
   const two = p.edit ? '<button class="go two kx" data-a="unlog">Undo</button>' : st.d ? `<button class="go two kx" data-a="undo" data-k="${p.k}">Undo</button>` : st.sec != null ? `<button class="go two kx" data-a="holdgo">${IC.play}Start</button>` : many ? got ? '<button class="go two kx" data-a="skip">Skip</button>' : `<button class="go two kx" data-a="logall">All ${p.steps.filter(x => !x.x).length}</button>` : '';
-  return `<div class="foot">${r}<div class="act">${S.hold ? '<button class="go stop" data-a="holdstop">Stop</button>' : `${two}<button class="go two kn" data-a="kbnext">Next</button><button class="go" id="main" data-a="log">${p.edit || st.d ? 'Save' : many ? `Log part ${p.k + 1}` : 'Log set'}</button>`}</div>${nx < 0 ? `<div class="nxs"><button class="nx" data-a="add">Add exercise</button>${D.editing || (ex.free && logged()) ? `<button class="nx" data-a="finish">${end}</button>` : ''}</div>` : `<button class="nx" data-a="go" data-i="${nx}">Next: ${esc(D.exercises[nx].name)}</button>`}</div>`;
+  return `<div class="foot">${saidBar()}${r}<div class="act">${S.hold ? '<button class="go stop" data-a="holdstop">Stop</button>' : `${micBtn()}${two}<button class="go two kn" data-a="kbnext">Next</button><button class="go" id="main" data-a="log">${p.edit || st.d ? 'Save' : many ? `Log part ${p.k + 1}` : 'Log set'}</button>`}</div>${nx < 0 ? `<div class="nxs"><button class="nx" data-a="add">Add exercise</button>${D.editing || (ex.free && logged()) ? `<button class="nx" data-a="finish">${end}</button>` : ''}</div>` : `<button class="nx" data-a="go" data-i="${nx}">Next: ${esc(D.exercises[nx].name)}</button>`}</div>`;
 }
 const val = (st, f) => f === 'w' ? kg(st.w) : f === 'sec' ? String(num(st.sec)) : st.r == null ? '–' : String(num(st.r));
 // Every palette sets the same jobs: weight, reps, time, better. [key, name, weight, reps, time, ground]
@@ -277,7 +283,7 @@ function viewLog() {
   const ex = cur(), p = D.pad, prev = prevOf(ex), n = Math.max(target(ex), p.rest ? 0 : p.i + 1), ms = mates(ex), mu = muscleOf(ex), long = ex.name.length > 15;
   return `<div class="log">${bar()}
   <div class="segs" aria-hidden="true">${D.exercises.map((e, i) => { const q = prevOf(e).sets; return `<i class="${i === D.active ? 'on' : ''}" style="flex:${target(e)}">${[...Array(target(e))].map((_, j) => { const x = e.sets[j], g = isDone(x) && !x.open ? gain(x, q[j]) : null; return `<s class="${g && g.up ? 'u' : isDone(x) && !x.open ? 'f' : ''}"></s>`; }).join('')}</i>`; }).join('')}</div>
-  <div class="title">${pic(ex)}<button class="nm" data-a="more" aria-label="${esc(ex.name)}. Options"><h1${long ? ' class="long"' : ''}>${esc(ex.name)}</h1><span class="sub">${ms.length > 1 ? 'Superset with ' + esc(ms.filter(e => e !== ex).map(e => e.name).join(' and ')) : `${mu === 'Other' ? 'E' : esc(mu) + ', e'}xercise ${D.active + 1} of ${D.exercises.length}`}</span></button><button class="ic" data-a="more" aria-label="Options: swap, rename, drop, hold and more">${IC.dots}</button></div>${said(ex.name)}
+  <div class="title">${pic(ex)}<button class="nm" data-a="more" aria-label="${esc(ex.name)}. Options"><h1${long ? ' class="long"' : ''}>${esc(ex.name)}</h1><span class="sub">${ms.length > 1 ? 'Superset with ' + esc(ms.filter(e => e !== ex).map(e => e.name).join(' and ')) : `${mu === 'Other' ? 'E' : esc(mu) + ', e'}xercise ${D.active + 1} of ${D.exercises.length}`}</span></button><button class="ic" data-a="more" aria-label="Options: swap, rename, drop, hold and more">${IC.dots}</button></div>${ownLine(ex.name)}${said(ex.name)}
   <div class="sets" id="sets">${art(ex)}${sets(ex, prev.sets, p, n)}</div>${foot(ex, p)}</div>`;
 }
 
@@ -351,7 +357,7 @@ function viewSheet() {
     const p = D.pad, st = p.steps[p.k], ex = cur(), many = p.steps.length > 1, t = (a, i, l, on) => `<button class="tl${on ? ' on' : ''}" data-a="${a}"${on == null ? '' : ` aria-pressed="${!!on}"`}>${i}<span>${l}</span></button>`;
     h = `${p.rest ? '' : `<h2>Set ${p.i + 1}${many ? `, part ${p.k + 1}` : ''}</h2><div class="tls">${t('adddrop', IC.down, 'Add a drop')}${t('addhold', IC.pause, 'Add a hold')}${t('extra', IC.plus, 'Add a set')}${t('slow', IC.slow, 'Slow reps', !!st.slow)}${t('side', IC.half, 'One side', st.side === 'one')}${t('hold', IC.clock, 'In seconds', st.sec != null)}${t('write', IC.pen, 'Write it')}${many ? t('stepdel', IC.bin, 'Remove') : ''}${many && !p.edit && p.steps.some(x => x.d) ? t('endset', IC.ok, 'End set') : ''}</div>
     <p class="how">How hard was the set, out of 10</p><div class="rpe">${[6, 7, 8, 9, 10].map(v => `<button class="${p.rpe === v ? 'on' : ''}" data-a="rpe" data-v="${v}" aria-pressed="${p.rpe === v}">${v}</button>`).join('')}</div>`}
-    <h2>${esc(ex.name)}</h2><div class="tls">${t('swap', IC.swap, 'Swap')}${t('rename', IC.name, 'Rename')}${t('tech', IC.cam, 'Technique')}${t('exnote', IC.note, 'Note', !!ex.notes)}${t('muscle', IC.body, 'Muscle')}${t('dropex', IC.bin, 'Remove')}</div><button class="go two" data-a="close">Close</button>`;
+    <h2>${esc(ex.name)}</h2><div class="tls">${t('swap', IC.swap, 'Swap')}${t('rename', IC.name, 'Rename')}${t('form', IC.gear, 'Setup')}${t('tech', IC.cam, 'Technique')}${t('exnote', IC.note, 'Note', !!ex.notes)}${t('muscle', IC.body, 'Muscle')}${t('dropex', IC.bin, 'Remove')}</div><button class="go two" data-a="close">Close</button>`;
   }
   else if (k === 'colors') h = `<h2>Colors</h2><div class="sw" role="group" aria-label="Palette">${PALS.map(([k, n, a, r, o, g]) => `<button data-a="pal" data-k="${k}" aria-pressed="${S.pal === k}"><i style="background:linear-gradient(90deg,${a} 0%,${a} 50%,${r} 50%,${r} 100%);border-color:${g}">${S.pal === k ? `<u>${IC.ok}</u>` : ''}</i>${n}</button>`).join('')}</div><button class="go" data-a="close">Use ${PALS.find(x => x[0] === S.pal)[1]}</button>`;
   else if (k === 'tech') h = tech();
@@ -445,7 +451,7 @@ const act = {
   muscle() { S.arg = { name: cur().name, then: 'set' }; S.sheet = 'muscle'; render(); },
   dropex() { const ex = cur(), i = D.active, go = () => { D.exercises.splice(i, 1); D.active = Math.max(0, Math.min(i, D.exercises.length - 1)); D.rest = null; S.sheet = null; fill(); save(); render(CHANGED); }; doneSets(ex).length ? ask(`Remove ${ex.name}?`, `Its ${plural(doneSets(ex).length, 'logged set')} go${doneSets(ex).length === 1 ? 'es' : ''} with it.`, 'Remove it', go) : go(); },
   exnote() { S.arg = { v: cur().notes || '' }; S.sheet = 'exnote'; render(); const n = $('#exn'); n.focus(); },
-  swap() { S.sheet = 'swap'; S.q = ''; S.keep = false; render(); }, rename() { S.sheet = 'rename'; S.clash = null; render(); const r = $('#rn'); r.focus(); try { r.select(); } catch (e) {} },
+  swap() { S.sheet = 'swap'; S.q = ''; S.keep = false; S.taken = false; render(); }, rename() { S.sheet = 'rename'; S.clash = null; render(); const r = $('#rn'); r.focus(); try { r.select(); } catch (e) {} },
   keep: e => { S.keep = e.v === '1'; document.querySelectorAll('.seg2 button').forEach(b => { const on = b.dataset.v === e.v; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', on); }); },
   swapto: e => swapTo(e.n), renameok: () => renameTo($('#rn').value),
   write() { S.sheet = 'write'; render(); $('#wt').focus(); }, writelog: () => writeLog(), flip() { S.flip = !S.flip; $('#read').innerHTML = reading(); }, eg: e => { S.txt = e.t; $('#wt').value = e.t; $('#read').innerHTML = reading(); $('#wt').focus(); },

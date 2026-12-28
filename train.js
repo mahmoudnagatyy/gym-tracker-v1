@@ -42,7 +42,7 @@ function unstick(s) {                              // what to change, from what 
   else if (r <= 6) out.push([`Three weeks of ${k(w * .85)} × 10`, `Then try ${kg(w)} kg again.`]);
   else out.push([`Heavier and shorter: ${kg(w + 2.5)} kg × ${Math.max(5, r - 3)}`, `Two or three workouts of it, then back to ${kg(w)} kg for more reps.`]);
   if (s.gap >= 8) out.push(['Do it more often', `You do it about every ${s.gap} days. Once a week or more moves faster.`]); else if (n && n < GUIDE[0]) out.push(['Add one set each time', `${mu} gets ${h1(n)} sets a week, and the guide starts at ${GUIDE[0]}.`]); else if (n > GUIDE[1]) out.push(['Take one set off', `${mu} gets ${h1(n)} sets a week, above the guide. Rest may be what’s missing.`]);
-  const used = new Set(mine().flatMap(t => t.exercises.map(e => norm(e.name)))), alt = mu === 'Other' ? null : ALL_EXERCISES.find(e => e.primary === mu && !used.has(norm(e.name)) && norm(e.name) !== norm(s.n)); if (alt) out.push([`Swap it for ${alt.name}`, 'Four weeks of something close, then come back to it.']); return out;
+  const alt = mu === 'Other' ? null : alts(s.n, { n: 1, sore: Sore.on() })[0]; if (alt) out.push([`Swap it for ${alt.n}`, `${alt.why[0]}. Four weeks of it, then come back.`]); return out;
 }
 const stuckBox = s => `<div class="stk"><h3>Stuck for ${s.since} workouts. Try one of these</h3>${unstick(s).map(([a, b], i) => `<div class="kv stpr"><b class="no">${i + 1}</b><span><strong>${esc(a)}</strong><small>${esc(b)}</small></span></div>`).join('')}</div>`;
 

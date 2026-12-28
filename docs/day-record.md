@@ -15,7 +15,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `measurementsCm` | `{ Waist: 84, … }`. Sent only with body weight. Progress photos are never sent |
 | `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
 | `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
-| `sets[]` | `rpe`, `restSec`, `at`, `steps[]` |
+| `sets[]` | `rpe`, `gapSec` (seconds between two logged sets), `restSec` (that less the set itself, an estimate, none before the first set), `at`, `steps[]` |
 | `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`. A normal set has one step. A drop set has one per drop |
 | `coachNotes[]` | Notes that came back for that day |
 

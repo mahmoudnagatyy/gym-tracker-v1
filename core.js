@@ -507,7 +507,7 @@ const Data = {
     this.workouts().filter(t => t.exercises.some(e => e.name === from)).forEach(t => { ids[t.id] = this.ownCopy(t.id).id; });
     this.customs.forEach(t => t.exercises.forEach(put)); this.sessions.forEach(s => s.exercises.forEach(put));
     if (this.prs[from]) { this.prs[to] = Object.assign({}, this.prs[from], { exercise: to }); delete this.prs[from]; Store.set('kinetic_pr_records', this.prs); }
-    this.settings.names = Object.assign({}, this.settings.names, { [from]: to }); delete this.settings.names[to]; const lg = this.settings.lg; if (lg && lg[from]) { lg[to] = lg[to] || lg[from]; delete lg[from]; }
+    this.settings.names = Object.assign({}, this.settings.names, { [from]: to }); delete this.settings.names[to]; ['lg', 'own'].forEach(k => { const m = this.settings[k]; if (m && m[from]) { m[to] = m[to] || m[from]; delete m[from]; } });
     if (typeof Share !== 'undefined') { Share.notes.forEach(n => { if (n.exercise === from) n.exercise = to; }); Share.saveNotes(); }
     this.saveCustoms(); this.saveSessions(); this.saveSettings(); return ids;
   },
@@ -546,8 +546,9 @@ const Data = {
   },
   // One day, everything in it, in a shape someone else's screen can read.
   // schema 'axis.day/1': see docs/day-record.md. Nothing leaves the phone from here.
-  setRecord(x) {
-    return { rpe: x.rpe || null, restSec: x.restMs ? Math.round(x.restMs / 1000) : null, at: x.at || null,
+  // gapSec is what the clock saw between two logged sets; restSec is that less the set itself, an estimate (none for the first set of an exercise).
+  setRecord(x, i) {
+    return { rpe: x.rpe || null, gapSec: x.restMs ? Math.round(x.restMs / 1000) : null, restSec: i ? restOf(x) : null, at: x.at || null,
       steps: stepsOf(x).map(q => ({ kg: num(q.w), reps: q.sec ? null : (q.r == null ? null : num(q.r)), holdSec: num(q.sec) || null, side: q.side || null, slow: !!q.slow })) };
   },
   day(date) {
@@ -565,13 +566,23 @@ const Data = {
         id: s.id, name: this.labelOf(s), startedAt: new Date(s.startMs).toISOString(), minutes: num(s.duration) || null, volumeKg: s.totalVolume,
         exercises: s.exercises.filter(e => doneSets(e).length).map(e => ({
           name: e.name, muscle: muscleOf(e), superset: e.ss || null, notes: e.notes || '',
-          sets: doneSets(e).map(x => this.setRecord(x))
+          sets: doneSets(e).map((x, i) => this.setRecord(x, i))
         }))
       })),
       coachNotes: typeof Share === 'undefined' ? [] : Share.notes.filter(n => n.date === date)
     };
   }
 };
+
+// --- real rest: the time between two logged sets, less the time the set itself takes ---------------------
+// An estimate: 3 seconds a rep, 6 when slow, both sides when done one side at a time, a hold by its own seconds,
+// 5 to get into place and 5 for every change of weight. The raw gap stays in restMs, so this can change without losing anything.
+// gp is how many parts were in when the gap was measured (a drop set can be logged part by part).
+const setSecs = s => stepsOf(s).slice(0, num(s.gp) || 99).reduce((t, x, i) => t + (num(x.sec) || num(x.r) * (x.slow ? 6 : 3)) * (x.side === 'one' ? 2 : 1) + 5, 0);
+const restOf = s => { const g = num(s && s.restMs) / 1000; if (!g || g > 900) return null; const r = Math.round((g - setSecs(s)) / 5) * 5; return r >= 15 ? r : null; };   // logged close together, or filled in late: no rest rather than a wrong one
+const restsOf = sets => (sets || []).map((x, i) => i ? restOf(x) : null).filter(Boolean);        // before the first set you were changing exercise, not resting
+const mid = l => { const a = l.slice().sort((x, y) => x - y), n = a.length; return n ? n % 2 ? a[(n - 1) / 2] : Math.round((a[n / 2 - 1] + a[n / 2]) / 2) : null; };
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // --- Google Sheet sync: same webhook, same message as before ------------------
 const Sync = {
