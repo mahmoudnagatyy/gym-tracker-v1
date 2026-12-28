@@ -45,18 +45,18 @@ const Share = {
       workouts: (Array.isArray(d.workouts) ? d.workouts : []).slice(0, 10).map(w => ({ id: this.str(w && w.id, 80), name: this.str(w && w.name, 80), startedAt: this.str(w && w.startedAt, 30), minutes: this.n0(w && w.minutes, 1440) || null, volumeKg: this.n0(w && w.volumeKg, 1e6),
         exercises: (Array.isArray(w && w.exercises) ? w.exercises : []).slice(0, 40).map(e => ({ name: this.str(e && e.name, 80), muscle: this.str(e && e.muscle, 40), superset: e && e.superset ? this.str(e.superset, 20) : null, notes: this.str(e && e.notes, 500), previous: this.cleanSets(e && e.previous), sets: this.cleanSets(e && e.sets) })) })) };
   },
-  // A person's own starting numbers, sent to themselves: the sets to beat in each workout, and older sessions.
-  cleanSet(x, deep) { const o = { w: this.n0(x && x.w, 2000), r: x && x.r != null ? this.n0(x.r, 1000) : null }; if (x && x.sec) o.sec = this.n0(x.sec, 7200); if (x && (x.side === 'one' || x.side === 'both')) o.side = x.side; if (x && x.slow) o.slow = true; if (!deep && x && Array.isArray(x.drops) && x.drops.length) o.drops = x.drops.slice(0, 9).map(q => this.cleanSet(q, true)); return o; },
+  // A person's own starting numbers, sent to themselves in one short link: for each starter workout, its exercises in
+  // order, parted by ";". A set is kg x reps: 40x14, 60x6>40x6 a drop, 5h10 a 10 second hold, s slow, o one side, b both.
   cleanSetup(o) {
-    if (!o || typeof o !== 'object') return null; const arr = (v, n) => (Array.isArray(v) ? v : []).slice(0, n), sets = v => arr(v, 30).map(x => this.cleanSet(x));
-    return { workouts: arr(o.workouts, 20).map(w => ({ id: this.str(w && w.id, 40), day: this.str(w && w.day, 40), asOf: /^\d{4}-\d\d-\d\d$/.test((w && w.asOf) || '') ? w.asOf : null, exercises: arr(w && w.exercises, 40).map(e => { const q = { name: this.str(e && e.name, 80), base: sets(e && e.base) }; if (e && e.ss) q.ss = this.str(e.ss, 20); return q; }).filter(e => e.name && e.base.length) })).filter(w => w.day && w.exercises.length),
-      sessions: arr(o.sessions, 400).filter(s => s && /^\d{4}-\d\d-\d\d$/.test(s.date || '')).map(s => ({ type: this.str(s.type, 80), date: s.date, time: this.str(s.time, 8), bw: this.n0(s.bw, 500) || null, totalVolume: this.n0(s.totalVolume, 1e6), totalSets: this.n0(s.totalSets, 500), duration: this.n0(s.duration, 1440), startMs: this.n0(s.startMs, 9e12), exercises: arr(s.exercises, 40).map(e => ({ name: this.str(e && e.name, 80), maxSets: this.n0(e && e.maxSets, 50), sets: sets(e && e.sets) })).filter(e => e.name) })) };
+    if (!o || !Array.isArray(o.s) || !window.STARTER) return null;
+    const one = t => { const m = /^(\d{1,4}(?:\.\d{1,2})?)(?:x(\d{1,3}|\?)|h(\d{1,4}))([sob]*)$/.exec(t); if (!m) return null; const q = { w: num(m[1]), r: m[3] ? 0 : m[2] === '?' ? null : num(m[2]) }; if (m[3]) q.sec = num(m[3]); if (/s/.test(m[4])) q.slow = true; if (/o/.test(m[4])) q.side = 'one'; if (/b/.test(m[4])) q.side = 'both'; return q; };
+    const set = t => { const [m, ...d] = t.split('>').map(one); return m && d.every(Boolean) ? (d.length ? Object.assign(m, { drops: d }) : m) : null; };
+    return { asOf: /^\d{4}-\d\d-\d\d$/.test(o.a || '') ? o.a : null, workouts: window.STARTER.workouts.map((w, i) => { const e = this.str(o.s[i], 3000).split(';'); return { id: w.id, day: w.day, exercises: w.exercises.map((x, k) => Object.assign({}, x, { base: (e[k] || '').split(' ').filter(Boolean).map(set).filter(Boolean).slice(0, 30) })).filter(x => x.base.length) }; }).filter(w => w.exercises.length) };
   },
   addSetup(p) {
     p.setup.workouts.forEach(w => { const same = Data.workouts().find(t => t.id === w.id || t.from === w.id) || Data.workouts().find(t => norm(t.day) === norm(w.day)); let t = same && Data.ownCopy(same.id); if (!t) { t = { id: 'CUSTOM-' + Date.now() + '-' + Data.customs.length, label: 'Custom • ' + w.day, day: w.day, family: 'Custom', exercises: [] }; Data.customs.push(t); }
-      w.exercises.forEach(e => { const k = t.exercises.findIndex(x => x.name === e.name); if (k < 0) t.exercises.push(Object.assign({ primary: Data.muscle(e.name) }, e)); else t.exercises[k] = Object.assign({}, t.exercises[k], e, { maxSets: e.base.length }); }); if (w.asOf) t.asOf = w.asOf; });
-    const have = new Set(Data.sessions.map(s => s.date + s.type)); p.setup.sessions.forEach(s => { if (!have.has(s.date + s.type)) Data.sessions.push(normalizeSession(s)); });
-    Data.hydratePRs(); Data.saveSessions(); return Data.saveCustoms();
+      w.exercises.forEach(e => { const k = t.exercises.findIndex(x => x.name === e.name); if (k < 0) t.exercises.push(Object.assign({ primary: Data.muscle(e.name) }, e)); else t.exercises[k] = Object.assign({}, t.exercises[k], e, { maxSets: e.base.length }); }); if (p.setup.asOf) t.asOf = p.setup.asOf; });
+    return Data.saveCustoms();
   },
   cleanNames(o) { return o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).slice(0, 200).map(([a, b]) => [this.str(a, 80), this.str(b, 80)]).filter(([a, b]) => a && b && a !== b) : []; },
   cleanNote(n) { const text = this.str(n && n.text, 800).trim(); return text ? { id: this.str(n.id, 60), date: this.str(n.date, 10), exercise: n.exercise ? this.str(n.exercise, 80) : null, set: this.n0(n.set, 50) || null, text, at: this.str(n.at, 30) } : null; },
