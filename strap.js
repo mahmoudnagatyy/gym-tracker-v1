@@ -4,7 +4,7 @@
 // Day record: sl (sleep, hours, the same number the buttons change), hr (resting heart rate), hv (HRV, ms), z { sl, hr, hv } = what came from the strap.
 // Where sl is not z.sl, the person typed it, and a paste asks before taking its place.
 const Strap = {
-  up: /awake|in ?bed|مستيقظ|استيقاظ|السرير|^[02]$/i,     // time in bed that isn't sleep
+  up: /awake|in ?bed|[ée]veil|au lit|مستيقظ|استيقاظ|السرير|^[02]$/i,     // time in bed that isn't sleep
   date(t) {
     const m = /(\d{4})-(\d{1,2})-(\d{1,2})[T ,]+(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?/.exec(t); if (!m) return null; const [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
     if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null; const off = !m[6] ? null : m[6] === 'Z' ? 0 : (m[6][0] === '-' ? -1 : 1) * (+m[6].slice(1, 3) * 60 + +m[6].slice(-2));

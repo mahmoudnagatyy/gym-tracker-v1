@@ -37,7 +37,7 @@ const Share = {
   // --- anything that arrives is rebuilt field by field, never trusted as it came ---
   str: (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n),
   n0: (v, max) => Math.min(max, Math.max(0, num(v))),
-  cleanSets(a) { return (Array.isArray(a) ? a : []).slice(0, 30).map(s => ({ rpe: this.n0(s && s.rpe, 10) || null, restSec: Math.round(this.n0(s && s.restSec, 900)) || null, steps: (Array.isArray(s && s.steps) ? s.steps : []).slice(0, 10).map(q => ({ kg: this.n0(q && q.kg, 2000), reps: q && q.reps != null ? this.n0(q.reps, 1000) : null, holdSec: this.n0(q && q.holdSec, 7200) || null, side: q && (q.side === 'one' || q.side === 'both') ? q.side : null, slow: !!(q && q.slow) })) })).filter(s => s.steps.length); },
+  cleanSets(a) { return (Array.isArray(a) ? a : []).slice(0, 30).map(s => ({ rpe: this.n0(s && s.rpe, 10) || null, restSec: Math.round(this.n0(s && s.restSec, 900)) || null, steps: (Array.isArray(s && s.steps) ? s.steps : []).slice(0, 10).map(q => Object.assign(q && q.barKg != null ? { barKg: this.n0(q.barKg, 300) } : {}, { kg: this.n0(q && q.kg, 2000), reps: q && q.reps != null ? this.n0(q.reps, 1000) : null, holdSec: this.n0(q && q.holdSec, 7200) || null, side: q && (q.side === 'one' || q.side === 'both') ? q.side : null, slow: !!(q && q.slow) })) })).filter(s => s.steps.length); },
   cleanDay(d) {
     if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.date || '')) return null; const u = d.supplements;
     return { schema: 'axis.day/1', date: d.date, bodyweightKg: this.n0(d.bodyweightKg, 500) || null, waterGlasses: d.waterGlasses == null ? null : this.n0(d.waterGlasses, 40),
@@ -59,12 +59,12 @@ const Share = {
   },
   addSetup(p) {
     p.setup.workouts.forEach(w => { const same = Data.workouts().find(t => t.id === w.id || t.from === w.id) || Data.workouts().find(t => norm(t.day) === norm(w.day)); let t = same && Data.ownCopy(same.id); if (!t) { t = { id: 'CUSTOM-' + Date.now() + '-' + Data.customs.length, label: 'Custom • ' + w.day, day: w.day, family: 'Custom', exercises: [] }; Data.customs.push(t); }
-      w.exercises.forEach(e => { const k = t.exercises.findIndex(x => x.name === e.name); if (k < 0) t.exercises.push(Object.assign({ primary: Data.muscle(e.name) }, e)); else t.exercises[k] = Object.assign({}, t.exercises[k], e, { maxSets: e.base.length }); }); if (p.setup.asOf) t.asOf = p.setup.asOf; });
+      w.exercises.forEach(e => { Two.read(e.name, e.base); const k = t.exercises.findIndex(x => x.name === e.name); if (k < 0) t.exercises.push(Object.assign({ primary: Data.muscle(e.name) }, e)); else t.exercises[k] = Object.assign({}, t.exercises[k], e, { maxSets: e.base.length }); }); if (p.setup.asOf) t.asOf = p.setup.asOf; });
     return Data.saveCustoms();
   },
   cleanNames(o) { return o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).slice(0, 200).map(([a, b]) => [this.str(a, 80), this.str(b, 80)]).filter(([a, b]) => a && b && a !== b) : []; },
   cleanNote(n) { const text = this.str(n && n.text, 800).trim(); return text ? { id: this.str(n.id, 60), date: this.str(n.date, 10), exercise: n.exercise ? this.str(n.exercise, 80) : null, set: this.n0(n.set, 50) || null, text, at: this.str(n.at, 30) } : null; },
-  toSet(r) { const [m, ...d] = r.steps.map(q => { const o = { w: num(q.kg), r: q.holdSec ? 0 : q.reps }; if (q.holdSec) o.sec = q.holdSec; if (q.side) o.side = q.side; if (q.slow) o.slow = true; return o; }); if (d.length) m.drops = d; if (r.rpe) m.rpe = r.rpe; return m; },
+  toSet(r) { const [m, ...d] = r.steps.map(q => { const o = { w: num(q.kg), r: q.holdSec ? 0 : q.reps }; if (q.barKg != null) o.b = num(q.barKg); if (q.holdSec) o.sec = q.holdSec; if (q.side) o.side = q.side; if (q.slow) o.slow = true; return o; }); if (d.length) m.drops = d; if (r.rpe) m.rpe = r.rpe; return m; },
 
   // --- athlete side ---
   days(range, want) {

@@ -168,6 +168,10 @@ button.lr{width:100%}.lr p{text-align:left}.lr .chev,.cell .chev{flex:none;color
 .sayw{align-items:flex-start}.sayw textarea{flex:1;min-width:0;width:auto}.sayw .go.mic{flex:none;width:60px;padding:0;display:flex;align-items:center;justify-content:center}
 .undr{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--g2)}.undr span,.undr small{display:block;font-size:15px;line-height:21px;color:var(--t2)}.undr b{display:block;font-size:19px;line-height:26px}#sayr .go{margin-top:12px}.hush{-webkit-text-security:disc}
 .bkp.mt8{margin-top:12px}.fl.mt8{padding-top:16px}
+.tot{display:block;width:100%;min-height:40px;margin:-4px 0 8px;padding:0 8px;font-size:15px;line-height:20px;color:var(--t2);text-align:center;font-variant-numeric:tabular-nums}.tot b{color:var(--t1);font-size:17px}.tot.q{color:var(--a);font-weight:600}.kb .tot.q{display:none}.ctr{text-align:center}.seg2.five button{padding:0 4px}
+.bar .cx{height:44px;padding:0 10px;margin:0 2px 0 auto;font-size:15px;font-weight:600;line-height:44px;color:var(--t2);flex:none}.bar .cx~.ic{margin-left:0}.log .clk{white-space:nowrap}
+.mks{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 8px}.mks button{display:flex;align-items:center;gap:6px;height:44px;padding:0 10px 0 14px;border-radius:22px;background:var(--g2);font-size:15px;font-weight:600;color:var(--t1)}.mks svg{width:18px;height:18px;color:var(--t2)}.kb .mks{display:none}
+.prt{display:flex;align-items:center;position:relative}.prt .row{flex:1;min-width:0;width:auto}.rx{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;color:var(--t2)}.rx svg{width:18px;height:18px}.kb .rx{display:none}
 /* sheets */
 .veil{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(4,5,10,.66);z-index:20}.clear{background:none}
 .panel{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:464px;margin:0 auto;max-height:90vh;max-height:90dvh;overflow:hidden auto;background:var(--g1);border-radius:24px;padding:20px 16px 16px;z-index:21}

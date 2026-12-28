@@ -32,7 +32,7 @@ const Log = {
   note: t => { t = String(t || ''); return t.length > 80 ? `A note of ${t.length} letters` : t; },
   draft(a, b) {
     if (!a && b) { if (!b.editing) this.add({ g: 'work', h: `Started ${title(b)}` }); return; }
-    if (a && !b) { if (a.editing || Data.sessions.some(s => s.id === a.id)) return; const n = a.exercises.reduce((t, e) => t + doneSets(e).length, 0); if (n) this.add({ g: 'work', h: `Threw away ${title(a)}`, b: plural(n, 'logged set'), n: '' }); else this.add({ g: 'work', h: `Closed ${title(a)}`, b: '', n: 'Nothing was logged' }); return; }
+    if (a && !b) { if (a.editing || Data.sessions.some(s => s.id === a.id)) return; const n = a.exercises.reduce((t, e) => t + doneSets(e).length, 0); if (n) { this.list.forEach(e => { if (e.u && e.u.y === 'toss') delete e.u; }); this.add({ g: 'work', h: `Cancelled ${title(a)}`, b: plural(n, 'logged set'), n: '', u: { y: 'toss', v: a } }); } else this.add({ g: 'work', h: `Closed ${title(a)}`, b: '', n: 'Nothing was logged' }); return; }
     if (!a || !b || a.id !== b.id || b.editing) return;
     const A = a.exercises, B = b.exercises, nm = l => l.map(e => e.name), gone = A.filter(e => !nm(B).includes(e.name)), come = B.filter(e => !nm(A).includes(e.name));
     come.forEach(e => { const from = gone.find(g => e.was && (g.name === e.was || g.was === e.was)) || (e.was ? A.find(x => x.name === e.was) : null), ren = !e.was && gone.find(g => JSON.stringify(g.sets) === JSON.stringify(e.sets) && A.indexOf(g) === B.indexOf(e)); if (ren) return void gone.splice(gone.indexOf(ren), 1); this.add({ g: 'work', h: from ? `Swapped an exercise` : `Added ${e.name}`, b: from ? from.name : '', n: from ? e.name : '' }); if (from && gone.includes(from)) gone.splice(gone.indexOf(from), 1); });
@@ -67,6 +67,7 @@ const Log = {
     const map = (k, f) => { const x = a[k] || {}, y = b[k] || {}; if (J(x) === J(y)) return; [...new Set(Object.keys(x).concat(Object.keys(y)))].forEach(q => { if (J(x[q]) !== J(y[q])) f(q, x[q], y[q], { y: 'sub', f: k, q, v: x[q] === undefined ? null : x[q], h: this.hash(J(y[q] === undefined ? null : y[q])) }); }); }, ren = J(a.names) !== J(b.names);
     map('goals', (q, x, y, u) => { const [n, t] = G[q] || [q, String]; this.add({ g: 'set', k: 'goal.' + q, h: n, b: x == null ? '' : t(x), n: y == null ? '' : t(y), u }); });
     if (!ren) { map('lg', (q, x, y, u) => this.add({ g: 'set', h: `Goal, ${q}`, b: x ? `${kg(x)} kg` : '', n: y ? `${kg(y)} kg` : '', u })); map('own', (q, x, y, u) => { const t = o => Object.entries(o || {}).map(([k, v]) => k === 'note' ? v : `${k} ${v}`).join(', '); this.add({ g: 'set', k: 'own.' + q, h: `Setup of ${q}`, b: this.cut(t(x)), n: this.cut(t(y)), u }); }); }
+    map('two', (q, x, y) => { const t = o => !o || o.on == null && o.b == null ? '' : o.on === 0 ? 'One number' : `Each side, bar ${kg(o.b == null ? Two.bar(q) : o.b)} kg`; if (t(x) !== t(y)) this.add({ g: 'set', k: 'load.' + q, h: `How you load ${q}`, b: t(x), n: t(y) }); });
     map('muscles', (q, x, y) => this.add({ g: 'set', h: `Muscle of ${q}`, b: x || '', n: y || '' })); if (ren) map('names', (q, x, y) => { if (y && y !== x) this.add({ g: 'work', h: 'Renamed an exercise', b: q, n: y, u: { y: 'name', a: q, b: y } }); });
   },
   workouts(a, b) {
@@ -86,10 +87,11 @@ const Log = {
     if (u.y === 'day') return J((Data.supps[u.d] || {})[u.f]); if (u.y === 'set') return J(Data.settings[u.f]); if (u.y === 'sub') return J((Data.settings[u.f] || {})[u.q]); if (u.y === 'tpl') return u.h == null ? null : J(Data.customs.find(w => w.id === u.id));
     if (u.y === 'draft') { const e = D && !D.editing && D.id === u.id && D.exercises.find(x => x.name === u.e), s = e && e.sets[u.i]; return e ? J(isDone(s) ? s : null) : undefined; } if (u.y === 'past') { const s = Data.sessions.find(x => x.id === u.id), e = s && s.exercises.find(x => x.name === u.e); return e ? J(e.sets[u.i]) : undefined; }
   },
-  can(e) { const u = e.u; if (!u || e.x) return false; try { if (u.y === 'session') return !Data.sessions.some(s => s.id === u.v.id); if (u.y === 'name') return Data.nameNow(u.a) === u.b && !D; if (u.y === 'tpl' && u.h == null) return !Data.customs.some(w => w.id === u.id); if (D && D.editing) return false; const v = this.at(u); return v !== undefined && this.hash(v) === u.h; } catch (x) { return false; } },
+  can(e) { const u = e.u; if (!u || e.x) return false; try { if (u.y === 'toss') return !D; if (u.y === 'session') return !Data.sessions.some(s => s.id === u.v.id); if (u.y === 'name') return Data.nameNow(u.a) === u.b && !D; if (u.y === 'tpl' && u.h == null) return !Data.customs.some(w => w.id === u.id); if (D && D.editing) return false; const v = this.at(u); return v !== undefined && this.hash(v) === u.h; } catch (x) { return false; } },
   undo(e) {
     if (!this.can(e)) return false; const u = e.u, put = (o, k, v) => { if (v == null) delete o[k]; else o[k] = clone(v); };
     this.quiet(() => {
+      if (u.y === 'toss') uncancel(u.v);
       if (u.y === 'day') { put(recFor(u.d), u.f, u.v); if (u.f === 'water' && u.v == null) recFor(u.d).water = 0; keepDay(); } if (u.y === 'set') { put(Data.settings, u.f, u.v); Data.saveSettings(); if (u.f === 'palette') setPal(); }
       if (u.y === 'sub') { const m = Object.assign({}, Data.settings[u.f]); put(m, u.q, u.v); Data.settings[u.f] = m; Data.saveSettings(); } if (u.y === 'tpl') { const i = Data.customs.findIndex(w => w.id === u.id); if (i >= 0) Data.customs[i] = clone(u.v); else Data.customs.push(clone(u.v)); Data.saveCustoms(); }
       if (u.y === 'session') { Data.sessions.push(clone(u.v)); Data.hydratePRs(); Data.saveSessions(); Sync.push(); } if (u.y === 'name') { const m = Data.rename(u.b, u.a); Media.rename(u.b, u.a); void m; }
