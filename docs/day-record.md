@@ -10,6 +10,8 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `person` | `{ id, name }`. The id is made once per person and never changes |
 | `coachId` | The coach this person joined, or `null` |
 | `bodyweightKg`, `waterGlasses`, `supplements` | `null` when not logged, or when the person chose not to send it |
+| `proteinG`, `sleepHours`, `otherSupplements[]`, `goals` | Protein, sleep, own supplements by name, and the water and protein goal of the person. Left out when not logged or not sent |
+| `measurementsCm` | `{ Waist: 84, … }`. Sent only with body weight. Progress photos are never sent |
 | `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
 | `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
 | `sets[]` | `rpe`, `restSec`, `at`, `steps[]` |
@@ -29,7 +31,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `kinetic_axis_clients` | A coach's clients and the notes written for them. Separate from the coach's own workouts |
 | `kinetic_axis_coach_notes` | Notes a person got from their coach |
 | `kinetic_axis_draft` | The workout in progress, saved on every tap |
-| `kinetic_axis_settings` | Rest timer, sound, palette, the order of the workouts, renamed exercises and the muscle a person gave one |
+| `kinetic_axis_settings` | Rest timer, sound, palette, the order of the workouts, renamed exercises, the muscle a person gave one, `goals`, `lg` (goal per exercise), `supps` (own list), `meals`, `backedAt` |
 | `kinetic_axis_vault` | Which version of each record this device last saw (`vault.js`) |
 | IndexedDB `kinetic_axis_media` | Technique photos, videos and links. They leave only one at a time by the person's tap, or in a full backup (.zip) |
 

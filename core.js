@@ -507,7 +507,7 @@ const Data = {
     this.workouts().filter(t => t.exercises.some(e => e.name === from)).forEach(t => { ids[t.id] = this.ownCopy(t.id).id; });
     this.customs.forEach(t => t.exercises.forEach(put)); this.sessions.forEach(s => s.exercises.forEach(put));
     if (this.prs[from]) { this.prs[to] = Object.assign({}, this.prs[from], { exercise: to }); delete this.prs[from]; Store.set('kinetic_pr_records', this.prs); }
-    this.settings.names = Object.assign({}, this.settings.names, { [from]: to }); delete this.settings.names[to];
+    this.settings.names = Object.assign({}, this.settings.names, { [from]: to }); delete this.settings.names[to]; const lg = this.settings.lg; if (lg && lg[from]) { lg[to] = lg[to] || lg[from]; delete lg[from]; }
     if (typeof Share !== 'undefined') { Share.notes.forEach(n => { if (n.exercise === from) n.exercise = to; }); Share.saveNotes(); }
     this.saveCustoms(); this.saveSessions(); this.saveSettings(); return ids;
   },
@@ -556,7 +556,10 @@ const Data = {
       schema: 'axis.day/1', date, person: { id: this.profile.id, name: this.profile.name }, coachId: this.profile.coach ? this.profile.coach.id : null,
       bodyweightKg: bw || (u && num(u.bw)) || null,
       waterGlasses: u ? num(u.water) : null,
-      supplements: u ? { creatine: !!u.c, multivitamin: !!u.m, omega3: !!u.o, vitaminD: Store.text('kinetic_vitD_last') === date } : null,
+      supplements: u ? { creatine: !!u.c, multivitamin: !!u.m, omega3: !!u.o, vitaminD: !!u.d || Store.text('kinetic_vitD_last') === date } : null,
+      otherSupplements: u && u.x ? (this.settings.supps || []).filter(x => u.x[x.k]).map(x => x.n) : [],
+      proteinG: (u && num(u.p)) || null, sleepHours: (u && num(u.sl)) || null, goals: { waterGlasses: num((this.settings.goals || {}).water) || 8, proteinG: num((this.settings.goals || {}).protein) || null },
+      measurementsCm: u && u.ms && Object.keys(u.ms).length ? Object.assign({}, u.ms) : null,
       workouts: this.byDate().filter(s => s.date === date).map(s => ({
         id: s.id, name: this.labelOf(s), startedAt: new Date(s.startMs).toISOString(), minutes: num(s.duration) || null, volumeKg: s.totalVolume,
         exercises: s.exercises.filter(e => doneSets(e).length).map(e => ({

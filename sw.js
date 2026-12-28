@@ -2,7 +2,7 @@
 // a connection; pictures and fonts never change under one name, so they come from the phone. Only this app's own files:
 // never space_gym/ and never the Google Sheet link.
 const CACHE = 'axis-v3';
-const CODE = ['./', 'index.html', 'coach.html', 'app.css', 'starter.js', 'core.js', 'share.js', 'media.js', 'zip.js', 'vault.js', 'fx.js', 'app.js', 'screens.js', 'boot.js', 'manifest.webmanifest', 'coach.webmanifest', 'icon-180.png'];
+const CODE = ['./', 'index.html', 'coach.html', 'app.css', 'starter.js', 'core.js', 'share.js', 'media.js', 'zip.js', 'vault.js', 'fx.js', 'app.js', 'screens.js', 'pages.js', 'boot.js', 'manifest.webmanifest', 'coach.webmanifest', 'icon-180.png'];
 const PARTS = 'Chest Back Upper-Back Shoulders Biceps Triceps Forearms Quads Core Glutes Hamstrings Calves'.split(' '), DAYS = 'push pull legs chest-back shoulders-arms'.split(' ');
 const PICS = [...PARTS.map(p => `img/gold/${p}.webp`), ...DAYS.map(d => `hero/gold-${d}.webp`)];
 const at = f => new URL(f, self.registration.scope).pathname, OWN = new Set(CODE.map(at)), DIRS = ['img/', 'hero/', 'fonts/'].map(at);
