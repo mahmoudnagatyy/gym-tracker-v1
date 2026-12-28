@@ -30,7 +30,7 @@ const Share = {
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const o = JSON.parse(new TextDecoder().decode(bytes));
       if (!o || o.v !== 1 || !o.from || !this.validId(o.from.id)) return null;
-      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
+      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), start: this.cleanStart(o.start), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
     } catch (e) { return null; }
   },
 
@@ -79,10 +79,19 @@ const Share = {
       d.workouts.forEach(w => w.exercises.forEach(e => { if (!want.notes) e.notes = ''; const l = Data.last(e.name, Data.workout((Data.sessions.find(s => s.id === w.id) || {}).type), w.id); if (l && !(since && (l.date || '') < since)) e.previous = l.sets.map(x => Data.setRecord(x)); else if (since) e.previous = []; e.sets.forEach(x => { delete x.at; }); }));
       return d.workouts.length || d.bodyweightKg || d.waterGlasses || d.proteinG || d.sleepHours || d.measurementsCm || d.otherSupplements || d.cardio || (d.supplements && Object.values(d.supplements).some(Boolean)) ? d : null;
   },
+  // The numbers a person started from: the sets that came with their workouts, before any workout was finished here.
+  start() {
+    const w = mine().map(t => ({ name: title(t), asOf: t.asOf || '', exercises: t.exercises.map(e => ({ name: e.name, muscle: e.primary || '', sets: doneSets({ sets: e.base || [] }).map(x => Data.setRecord(x)) })).filter(e => e.sets.length) })).filter(t => t.exercises.length); w.forEach(t => t.exercises.forEach(e => e.sets.forEach(x => { delete x.at; }))); return w.length ? { workouts: w } : null;
+  },
+  cleanStart(o) {
+    const w = (o && Array.isArray(o.workouts) ? o.workouts : []).slice(0, 20).map(t => ({ name: this.str(t && t.name, 80), asOf: /^\d{4}-\d\d-\d\d$/.test(t && t.asOf || '') ? t.asOf : '', exercises: (Array.isArray(t && t.exercises) ? t.exercises : []).slice(0, 40).map(e => ({ name: this.str(e && e.name, 80), muscle: this.str(e && e.muscle, 40), sets: this.slimSets(this.cleanSets(e && e.sets)) })).filter(e => e.name && e.sets.length) })).filter(t => t.exercises.length); return w.length ? { workouts: w } : null;
+  },
+  startSets(c, name) { for (const w of (c.start || {}).workouts || []) { const e = w.exercises.find(x => x.name === name); if (e) return e.sets; } return null; },
+  slimSets(l) { l.forEach(s => { ['rpe', 'restSec'].forEach(k => { if (!s[k]) delete s[k]; }); s.steps.forEach(q => ['holdSec', 'side', 'slow'].forEach(k => { if (!q[k]) delete q[k]; })); }); return l; },
   // The same day without its empty fields, for a coach's phone that holds many clients.
   slim(d) {
     const off = (o, l) => l.forEach(k => { const v = o[k]; if (!v || Array.isArray(v) && !v.length) delete o[k]; }); if (!d.proteinG && !d.waterGlasses) delete d.goals; off(d, ['bodyweightKg', 'waterGlasses', 'supplements', 'otherSupplements', 'proteinG', 'sleepHours', 'cardio', 'measurementsCm']);
-    const sets = l => l.forEach(s => { off(s, ['rpe', 'restSec']); s.steps.forEach(q => off(q, ['holdSec', 'side', 'slow'])); }); d.workouts.forEach(w => w.exercises.forEach(e => { sets(e.sets); sets(e.previous); off(e, ['superset', 'previous']); })); return d;
+    d.workouts.forEach(w => w.exercises.forEach(e => { this.slimSets(e.sets); this.slimSets(e.previous); off(e, ['superset', 'previous']); })); return d;
   },
   // Everything in a day beside its workouts, one line each. The coach's page and the text both read it from here.
   rest(d) {
@@ -93,6 +102,7 @@ const Share = {
     return days.map(d => [nice2(d.date), ...d.workouts.map(w => `${w.name}: ${w.exercises.reduce((n, e) => n + e.sets.length, 0)} sets, ${Math.round(w.volumeKg)} kg${w.minutes ? `, ${w.minutes} min` : ''}\n` + w.exercises.map(e => `- ${e.name}: ${e.sets.map(s => setText(this.toSet(s))).join(' | ')}${e.notes ? ` (${e.notes})` : ''}`).join('\n')),
       ...this.rest(d)].filter(Boolean).join('\n')).join('\n\n');
   },
+  startText(o) { return o.workouts.map(w => `${w.name}, starting numbers${w.asOf ? ` (${dayOf(w.asOf)})` : ''}\n` + w.exercises.map(e => `- ${e.name}: ${e.sets.map(s => setText(this.toSet(s))).join(' | ')}`).join('\n')).join('\n\n'); },
   noteFor(name) { return this.notes.filter(n => !n.seen && n.exercise === name).pop() || null; },
   addNotes(p) { let c = 0; p.notes.forEach(n => { if (n.exercise) n.exercise = Data.nameNow(n.exercise); }); const by = new Set(this.notes.map(n => n.id)); p.notes.forEach(n => { if (!by.has(n.id)) { this.notes.push(Object.assign({}, n, { from: p.from.name, seen: false })); c++; } }); this.saveNotes(); return c; },
 
@@ -100,11 +110,11 @@ const Share = {
   has(id) { return Object.prototype.hasOwnProperty.call(this.clients, id); },
   addDays(p) {
     const c = this.has(p.from.id) ? this.clients[p.from.id] : { id: p.from.id, name: p.from.name, days: {}, notes: [] };
-    if (p.from.name) c.name = p.from.name; p.days.forEach(d => { c.days[d.date] = d; });
+    if (p.from.name) c.name = p.from.name; p.days.forEach(d => { c.days[d.date] = d; }); if (p.start) c.start = p.start;
     // An exercise the client renamed keeps its line here too, days and notes alike.
     this.renamed(c, p.names); c.gotAt = new Date().toISOString(); this.clients[p.from.id] = c; return this.saveClients();
   },
-  renamed(c, names) { (names || []).forEach(([a, b]) => { Object.values(c.days).forEach(d => d.workouts.forEach(w => w.exercises.forEach(e => { if (e.name === a) e.name = b; }))); c.notes.forEach(n => { if (n.exercise === a) n.exercise = b; }); }); },
+  renamed(c, names) { (names || []).forEach(([a, b]) => { Object.values(c.days).forEach(d => d.workouts.forEach(w => w.exercises.forEach(e => { if (e.name === a) e.name = b; }))); ((c.start || {}).workouts || []).forEach(w => w.exercises.forEach(e => { if (e.name === a) e.name = b; })); c.notes.forEach(n => { if (n.exercise === a) n.exercise = b; }); }); },
   prev(c, date, name) { for (const k of Object.keys(c.days).filter(k => k < date).sort().reverse()) for (const w of c.days[k].workouts) { const e = w.exercises.find(x => x.name === name && x.sets.length); if (e) return e.sets; } return null; }
 };
 const nice2 = s => { const t = parseYmd(s); return isNaN(t) ? s : t.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };
