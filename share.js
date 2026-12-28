@@ -1,4 +1,4 @@
-// share.js: what travels between an athlete and a coach. No server and no account:
+// share.js: what travels between an athlete and a coach by hand (link.js does it by itself). No server and no account:
 // a packet is packed into text, the person sends it themselves, the other side opens
 // or pastes it. A coach's clients live under their own key, so a client's numbers can
 // never mix into the coach's own history. Format: docs/day-record.md
@@ -21,16 +21,16 @@ const Share = {
   },
   web: () => location.protocol === 'https:' && window.top === window,
   // A day goes to the coach version; an invite, notes and starting numbers go to the main one.
-  page: kind => kind === 'd' ? (COACH ? '' : COACHURL) : MAIN,
+  page: kind => kind === 'd' || kind === 'l' ? (COACH ? '' : COACHURL) : MAIN,
   link(code) { return this.web() ? new URL(this.page(code[0]) || location.pathname, location.href.split('#')[0]).href + '#in=' + code : 'AXIS1:' + code; },
   async unpack(text) {
-    const m = /(?:#in=|AXIS1:)([dinse])([zp])([A-Za-z0-9_-]+)/.exec(String(text || '').replace(/\s+(?=[A-Za-z0-9_-]{40,})/g, ' ')); if (!m || m[3].length > 4e6) return null;
+    const m = /(?:#in=|AXIS1:)([dinsel])([zp])([A-Za-z0-9_-]+)/.exec(String(text || '').replace(/\s+(?=[A-Za-z0-9_-]{40,})/g, ' ')); if (!m || m[3].length > 4e6) return null;
     try {
       let bytes = Uint8Array.from(atob(m[3].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const o = JSON.parse(new TextDecoder().decode(bytes));
       if (!o || o.v !== 1 || !o.from || !this.validId(o.from.id)) return null;
-      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan' }[m[1]], v: 1, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
+      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
     } catch (e) { return null; }
   },
 
@@ -70,12 +70,19 @@ const Share = {
   days(range, want) {
     const from = new Date(); from.setDate(from.getDate() - range + 1); const lo = ymd(from), hi = ymd(new Date());
     const dates = new Set(Data.sessions.map(s => s.date)); if (want.body || want.daily) Object.keys(Data.supps).forEach(k => dates.add(k));
-    return [...dates].filter(k => k >= lo && k <= hi).sort().map(k => {
+    return [...dates].filter(k => k >= lo && k <= hi).sort().map(k => this.dayOut(k, want)).filter(Boolean);
+  },
+  // One day as the coach gets it, or null when nothing in it may go. since: earlier numbers than this stay out of "last time" too.
+  dayOut(k, want, since) {
       const d = Data.day(k); delete d.person; delete d.coachId; delete d.coachNotes;
       if (!want.body) { d.bodyweightKg = null; delete d.measurementsCm; } if (!want.daily) { d.waterGlasses = null; d.supplements = null; ['otherSupplements', 'proteinG', 'sleepHours', 'goals', 'cardio'].forEach(q => { delete d[q]; }); } ['otherSupplements', 'proteinG', 'sleepHours', 'measurementsCm', 'cardio'].forEach(q => { if (!d[q] || !Object.keys(d[q]).length && typeof d[q] === 'object') delete d[q]; });
-      d.workouts.forEach(w => w.exercises.forEach(e => { if (!want.notes) e.notes = ''; const l = Data.last(e.name, Data.workout((Data.sessions.find(s => s.id === w.id) || {}).type), w.id); if (l) e.previous = l.sets.map(x => Data.setRecord(x)); e.sets.forEach(x => { delete x.at; }); }));
-      return d;
-    }).filter(d => d.workouts.length || d.bodyweightKg || d.waterGlasses || d.proteinG || d.sleepHours || d.measurementsCm || d.otherSupplements || d.cardio || (d.supplements && Object.values(d.supplements).some(Boolean)));
+      d.workouts.forEach(w => w.exercises.forEach(e => { if (!want.notes) e.notes = ''; const l = Data.last(e.name, Data.workout((Data.sessions.find(s => s.id === w.id) || {}).type), w.id); if (l && !(since && (l.date || '') < since)) e.previous = l.sets.map(x => Data.setRecord(x)); else if (since) e.previous = []; e.sets.forEach(x => { delete x.at; }); }));
+      return d.workouts.length || d.bodyweightKg || d.waterGlasses || d.proteinG || d.sleepHours || d.measurementsCm || d.otherSupplements || d.cardio || (d.supplements && Object.values(d.supplements).some(Boolean)) ? d : null;
+  },
+  // The same day without its empty fields, for a coach's phone that holds many clients.
+  slim(d) {
+    const off = (o, l) => l.forEach(k => { const v = o[k]; if (!v || Array.isArray(v) && !v.length) delete o[k]; }); if (!d.proteinG && !d.waterGlasses) delete d.goals; off(d, ['bodyweightKg', 'waterGlasses', 'supplements', 'otherSupplements', 'proteinG', 'sleepHours', 'cardio', 'measurementsCm']);
+    const sets = l => l.forEach(s => { off(s, ['rpe', 'restSec']); s.steps.forEach(q => off(q, ['holdSec', 'side', 'slow'])); }); d.workouts.forEach(w => w.exercises.forEach(e => { sets(e.sets); sets(e.previous); off(e, ['superset', 'previous']); })); return d;
   },
   // Everything in a day beside its workouts, one line each. The coach's page and the text both read it from here.
   rest(d) {
@@ -95,8 +102,9 @@ const Share = {
     const c = this.has(p.from.id) ? this.clients[p.from.id] : { id: p.from.id, name: p.from.name, days: {}, notes: [] };
     if (p.from.name) c.name = p.from.name; p.days.forEach(d => { c.days[d.date] = d; });
     // An exercise the client renamed keeps its line here too, days and notes alike.
-    (p.names || []).forEach(([a, b]) => { Object.values(c.days).forEach(d => d.workouts.forEach(w => w.exercises.forEach(e => { if (e.name === a) e.name = b; }))); c.notes.forEach(n => { if (n.exercise === a) n.exercise = b; }); }); c.gotAt = new Date().toISOString(); this.clients[p.from.id] = c; return this.saveClients();
+    this.renamed(c, p.names); c.gotAt = new Date().toISOString(); this.clients[p.from.id] = c; return this.saveClients();
   },
+  renamed(c, names) { (names || []).forEach(([a, b]) => { Object.values(c.days).forEach(d => d.workouts.forEach(w => w.exercises.forEach(e => { if (e.name === a) e.name = b; }))); c.notes.forEach(n => { if (n.exercise === a) n.exercise = b; }); }); },
   prev(c, date, name) { for (const k of Object.keys(c.days).filter(k => k < date).sort().reverse()) for (const w of c.days[k].workouts) { const e = w.exercises.find(x => x.name === name && x.sets.length); if (e) return e.sets; } return null; }
 };
 const nice2 = s => { const t = parseYmd(s); return isNaN(t) ? s : t.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };

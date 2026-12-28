@@ -5,7 +5,7 @@
 // It never takes the place of a number the person typed or cleared.
 const CLOUD = { url: 'https://duaickutxgbozrngxbvl.supabase.co', key: 'sb_publishable_w7inohfLYbRML2ElmRCRXw_u0Ys47Y9' };
 const Cloud = {
-  K: NS('axis_strap_link'), err: '', busy: false, last: 0, tries: 0, timer: 0,
+  K: NS('axis_strap_link'), err: '', why: '', busy: false, last: 0, tries: 0, timer: 0,
   get() { try { const o = JSON.parse(localStorage.getItem(this.K)); return o && o.key ? o : null; } catch (e) { return null; } },
   put(o) { try { o ? localStorage.setItem(this.K, JSON.stringify(o)) : localStorage.removeItem(this.K); return true; } catch (e) { return false; } },
   secret(p) { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', b = crypto.getRandomValues(new Uint8Array(160)); let s = ''; for (const x of b) if (x < 224 && s.length < 40) s += a[x % 56]; return p + s; },     // 224 = 4 x 56, so every letter is as likely
@@ -13,7 +13,7 @@ const Cloud = {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); let r, j;
     try { r = await fetch(`${CLOUD.url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: CLOUD.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: c.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); j = await r.json().catch(() => null); }
     catch (e) { throw 'far'; } finally { clearTimeout(t); }
-    if (!r.ok) throw r.status === 401 && j && /not in use/.test(j.message || '') ? 'no' : 'far'; return j;
+    this.why = !r.ok && j && j.message || ''; if (!r.ok) throw r.status === 401 && j && /not in use/.test(j.message || '') ? 'no' : 'far'; return j;
   },
   async open(invite) {                             // the secrets are kept before the call, so a lost answer can be asked for again with the same ones
     const w = this.get() || {}, o = w.key && !w.on ? w : { key: this.secret('r'), code: this.secret('w') }; if (!this.put(o)) throw 'full';

@@ -16,7 +16,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
 | `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
 | `sets[]` | `rpe`, `gapSec` (seconds between two logged sets), `restSec` (that less the set itself, an estimate, none before the first set), `at`, `steps[]` |
-| `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`. A normal set has one step. A drop set has one per drop |
+| `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`, and `barKg` when it was entered by one side: `kg` is always the whole weight, so one side is `(kg - barKg) / 2`. A normal set has one step. A drop set has one per drop |
 | `coachNotes[]` | Notes that came back for that day |
 
 ## Kept on the phone only
@@ -44,6 +44,13 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 
 Inside Claude the same records are also kept in the page's private store, one document per workout and per setting: `{ v, t }`, or `{ gone, t }` when deleted. The newer time wins. On the open web nothing of this runs and everything stays on the phone.
 
-## Live sync, later
+## By itself (`link.js`)
 
-It needs a database, sign-in, and rules so that a coach reads only their own clients. The ids above are ready to be the row keys.
+One invite, opened once within 7 days, joins a person and a coach through a private database. Each phone makes its own secret. The person's adds days and reads notes, the coach's reads days and adds notes. The database stores only a SHA-256 of each, has no way to list links, and gives the public key nothing without one of them.
+
+- **What goes:** the workouts and the notes on them, as `axis.day/1`. Body weight, sleep, protein and the rest only after the person turns that on; the database cuts them out as well while it is off. Photos and videos never.
+- **When:** each day is compared with a fingerprint of what the coach already has. So an edit, a delete, an undo or a rename follows by itself, and what was finished with no signal goes later. A phone that lost its data deletes nothing on the coach's side.
+- **At the coach:** days are keyed by date and notes by id, so what was sent by hand before never doubles.
+- **Stopping:** either side can. The database deletes the days and notes at once and gives nothing for either secret from then on. What already reached the coach's phone stays there, unless the person asks for it back.
+- **Many clients:** one link each, kept apart. A coach whose first client is linked can invite the others from the app.
+- **Not in a backup:** the secrets (`axis_coach_link`, `axis_client_links`) stay in this browser. On a new phone, connect again.
