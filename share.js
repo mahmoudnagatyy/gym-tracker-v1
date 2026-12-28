@@ -24,13 +24,13 @@ const Share = {
   page: kind => kind === 'd' ? (COACH ? '' : COACHURL) : MAIN,
   link(code) { return this.web() ? new URL(this.page(code[0]) || location.pathname, location.href.split('#')[0]).href + '#in=' + code : 'AXIS1:' + code; },
   async unpack(text) {
-    const m = /(?:#in=|AXIS1:)([dins])([zp])([A-Za-z0-9_-]+)/.exec(String(text || '').replace(/\s+(?=[A-Za-z0-9_-]{40,})/g, ' ')); if (!m || m[3].length > 4e6) return null;
+    const m = /(?:#in=|AXIS1:)([dinse])([zp])([A-Za-z0-9_-]+)/.exec(String(text || '').replace(/\s+(?=[A-Za-z0-9_-]{40,})/g, ' ')); if (!m || m[3].length > 4e6) return null;
     try {
       let bytes = Uint8Array.from(atob(m[3].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const o = JSON.parse(new TextDecoder().decode(bytes));
       if (!o || o.v !== 1 || !o.from || !this.validId(o.from.id)) return null;
-      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup' }[m[1]], v: 1, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
+      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan' }[m[1]], v: 1, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
     } catch (e) { return null; }
   },
 
@@ -43,6 +43,7 @@ const Share = {
     return { schema: 'axis.day/1', date: d.date, bodyweightKg: this.n0(d.bodyweightKg, 500) || null, waterGlasses: d.waterGlasses == null ? null : this.n0(d.waterGlasses, 40),
       supplements: u && typeof u === 'object' ? { creatine: !!u.creatine, multivitamin: !!u.multivitamin, omega3: !!u.omega3, vitaminD: !!u.vitaminD } : null,
       otherSupplements: (Array.isArray(d.otherSupplements) ? d.otherSupplements : []).slice(0, 20).map(x => this.str(x, 40)).filter(Boolean), proteinG: this.n0(d.proteinG, 1000) || null, sleepHours: this.n0(d.sleepHours, 24) || null,
+      cardio: (Array.isArray(d.cardio) ? d.cardio : []).slice(0, 12).map(x => ({ type: this.str(x && x.type, 12), minutes: Math.round(this.n0(x && x.minutes, 600)), km: this.n0(x && x.km, 300) || null })).filter(x => x.minutes),
       goals: { waterGlasses: this.n0(d.goals && d.goals.waterGlasses, 40) || 8, proteinG: this.n0(d.goals && d.goals.proteinG, 1000) || null },
       measurementsCm: d.measurementsCm && typeof d.measurementsCm === 'object' && !Array.isArray(d.measurementsCm) ? Object.fromEntries(Object.entries(d.measurementsCm).slice(0, 12).map(([k, v]) => [this.str(k, 20), this.n0(v, 400)]).filter(([k, v]) => k && v)) : null,
       workouts: (Array.isArray(d.workouts) ? d.workouts : []).slice(0, 10).map(w => ({ id: this.str(w && w.id, 80), name: this.str(w && w.name, 80), startedAt: this.str(w && w.startedAt, 30), minutes: this.n0(w && w.minutes, 1440) || null, volumeKg: this.n0(w && w.volumeKg, 1e6),
@@ -71,15 +72,15 @@ const Share = {
     const dates = new Set(Data.sessions.map(s => s.date)); if (want.body || want.daily) Object.keys(Data.supps).forEach(k => dates.add(k));
     return [...dates].filter(k => k >= lo && k <= hi).sort().map(k => {
       const d = Data.day(k); delete d.person; delete d.coachId; delete d.coachNotes;
-      if (!want.body) { d.bodyweightKg = null; delete d.measurementsCm; } if (!want.daily) { d.waterGlasses = null; d.supplements = null; ['otherSupplements', 'proteinG', 'sleepHours', 'goals'].forEach(q => { delete d[q]; }); } ['otherSupplements', 'proteinG', 'sleepHours', 'measurementsCm'].forEach(q => { if (!d[q] || !Object.keys(d[q]).length && typeof d[q] === 'object') delete d[q]; });
+      if (!want.body) { d.bodyweightKg = null; delete d.measurementsCm; } if (!want.daily) { d.waterGlasses = null; d.supplements = null; ['otherSupplements', 'proteinG', 'sleepHours', 'goals', 'cardio'].forEach(q => { delete d[q]; }); } ['otherSupplements', 'proteinG', 'sleepHours', 'measurementsCm', 'cardio'].forEach(q => { if (!d[q] || !Object.keys(d[q]).length && typeof d[q] === 'object') delete d[q]; });
       d.workouts.forEach(w => w.exercises.forEach(e => { if (!want.notes) e.notes = ''; const l = Data.last(e.name, Data.workout((Data.sessions.find(s => s.id === w.id) || {}).type), w.id); if (l) e.previous = l.sets.map(x => Data.setRecord(x)); e.sets.forEach(x => { delete x.at; }); }));
       return d;
-    }).filter(d => d.workouts.length || d.bodyweightKg || d.waterGlasses || d.proteinG || d.sleepHours || d.measurementsCm || d.otherSupplements || (d.supplements && Object.values(d.supplements).some(Boolean)));
+    }).filter(d => d.workouts.length || d.bodyweightKg || d.waterGlasses || d.proteinG || d.sleepHours || d.measurementsCm || d.otherSupplements || d.cardio || (d.supplements && Object.values(d.supplements).some(Boolean)));
   },
   // Everything in a day beside its workouts, one line each. The coach's page and the text both read it from here.
   rest(d) {
     const g = d.goals || {}, sp = d.supplements || {}, t = [['creatine', 'creatine'], ['multivitamin', 'multivitamin'], ['omega3', 'omega-3'], ['vitaminD', 'vitamin D3']].filter(([k]) => sp[k]).map(x => x[1]).concat(d.otherSupplements || []), h = num(d.sleepHours), m = Object.entries(d.measurementsCm || {});
-    return [d.bodyweightKg ? `Body weight ${kg(d.bodyweightKg)} kg` : '', d.proteinG ? `Protein ${kg(d.proteinG)} g${g.proteinG ? ` of ${kg(g.proteinG)}` : ''}` : '', d.waterGlasses ? `Water ${d.waterGlasses} of ${g.waterGlasses || 8}` : '', h ? `Sleep ${kg(h)} hours` : '', t.length ? `Took ${t.join(', ')}` : '', m.length ? m.map(([k, v]) => `${k} ${kg(v)} cm`).join(', ') : ''].filter(Boolean);
+    return [d.bodyweightKg ? `Body weight ${kg(d.bodyweightKg)} kg` : '', d.proteinG ? `Protein ${kg(d.proteinG)} g${g.proteinG ? ` of ${kg(g.proteinG)}` : ''}` : '', d.waterGlasses ? `Water ${d.waterGlasses} of ${g.waterGlasses || 8}` : '', h ? `Sleep ${kg(h)} hours` : '', (d.cardio || []).length ? `Cardio: ${d.cardio.map(x => `${CARDIO[x.type] ? CARDIO[x.type].toLowerCase() : 'other'} ${x.minutes} min${x.km ? `, ${kg(x.km)} km` : ''}`).join('; ')}` : '', t.length ? `Took ${t.join(', ')}` : '', m.length ? m.map(([k, v]) => `${k} ${kg(v)} cm`).join(', ') : ''].filter(Boolean);
   },
   summary(days) {
     return days.map(d => [nice2(d.date), ...d.workouts.map(w => `${w.name}: ${w.exercises.reduce((n, e) => n + e.sets.length, 0)} sets, ${Math.round(w.volumeKg)} kg${w.minutes ? `, ${w.minutes} min` : ''}\n` + w.exercises.map(e => `- ${e.name}: ${e.sets.map(s => setText(this.toSet(s))).join(' | ')}${e.notes ? ` (${e.notes})` : ''}`).join('\n')),

@@ -559,6 +559,7 @@ const Data = {
       supplements: u ? { creatine: !!u.c, multivitamin: !!u.m, omega3: !!u.o, vitaminD: !!u.d || Store.text('kinetic_vitD_last') === date } : null,
       otherSupplements: u && u.x ? (this.settings.supps || []).filter(x => u.x[x.k]).map(x => x.n) : [],
       proteinG: (u && num(u.p)) || null, sleepHours: (u && num(u.sl)) || null, goals: { waterGlasses: num((this.settings.goals || {}).water) || 8, proteinG: num((this.settings.goals || {}).protein) || null },
+      cardio: u && Array.isArray(u.cd) ? u.cd.map(x => ({ type: x.t, minutes: num(x.m), km: num(x.k) || null })) : [],
       measurementsCm: u && u.ms && Object.keys(u.ms).length ? Object.assign({}, u.ms) : null,
       workouts: this.byDate().filter(s => s.date === date).map(s => ({
         id: s.id, name: this.labelOf(s), startedAt: new Date(s.startMs).toISOString(), minutes: num(s.duration) || null, volumeKg: s.totalVolume,

@@ -11,6 +11,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `coachId` | The coach this person joined, or `null` |
 | `bodyweightKg`, `waterGlasses`, `supplements` | `null` when not logged, or when the person chose not to send it |
 | `proteinG`, `sleepHours`, `otherSupplements[]`, `goals` | Protein, sleep, own supplements by name, and the water and protein goal of the person. Left out when not logged or not sent |
+| `cardio[]` | `type` (walk, run, bike, stairs, row, swim, other), `minutes`, `km` or `null`. Sent with the daily numbers |
 | `measurementsCm` | `{ Waist: 84, … }`. Sent only with body weight. Progress photos are never sent |
 | `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
 | `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
@@ -18,9 +19,13 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`. A normal set has one step. A drop set has one per drop |
 | `coachNotes[]` | Notes that came back for that day |
 
+## Kept on the phone only
+
+`kinetic_supps[day]` also holds `e` (what was eaten from the meal plan, in grams of protein that are already in the day's protein), `hr` (resting heart rate), `hv` (HRV, ms) and `z` (which numbers came from a strap). None of these are in the day record, so a coach sees the protein and the sleep but not the menu or the heart numbers.
+
 ## Packets (`share.js`)
 
-`{ v: 1, from: { id, name }, to, days | notes, names }`, compressed and written into a link or a line of text. Kinds: `d` days, `n` notes, `i` invite. `names` (days only) maps an exercise's old name to its new one, so a rename follows on the coach's side, days and notes alike. Incoming packets are rebuilt field by field before anything is saved.
+`{ v: 1, from: { id, name }, to, days | notes, names }`, compressed and written into a link or a line of text. Kinds: `d` days, `n` notes, `i` invite, `s` starting numbers, `e` meal plan (`plan.js`). `names` (days only) maps an exercise's old name to its new one, so a rename follows on the coach's side, days and notes alike. Incoming packets are rebuilt field by field before anything is saved.
 
 ## Storage keys
 
@@ -31,7 +36,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `kinetic_axis_clients` | A coach's clients and the notes written for them. Separate from the coach's own workouts |
 | `kinetic_axis_coach_notes` | Notes a person got from their coach |
 | `kinetic_axis_draft` | The workout in progress, saved on every tap |
-| `kinetic_axis_settings` | Rest timer, sound, palette, the order of the workouts, renamed exercises, the muscle a person gave one, `goals`, `lg` (goal per exercise), `supps` (own list), `meals`, `backedAt` |
+| `kinetic_axis_settings` | Rest timer, sound, palette, the order of the workouts, renamed exercises, the muscle a person gave one, `goals`, `lg` (goal per exercise), `supps` (own list), `meals`, `plan` (meal plan), `week` (a workout for each weekday), `easy` and `easyNo` (lighter week), `backedAt` |
 | `kinetic_axis_vault` | Which version of each record this device last saw (`vault.js`) |
 | IndexedDB `kinetic_axis_media` | Technique photos, videos and links. They leave only one at a time by the person's tap, or in a full backup (.zip) |
 
