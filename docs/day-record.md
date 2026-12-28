@@ -1,0 +1,42 @@
+# Day record and coach packets
+
+Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day(date)` in `core.js`. Screens never read or write storage for it, so a server can replace the "send it yourself" step later without changing them.
+
+## `axis.day/1`
+
+| Field | Meaning |
+| --- | --- |
+| `schema`, `date` | Version, and the local day as `YYYY-MM-DD` |
+| `person` | `{ id, name }`. The id is made once per person and never changes |
+| `coachId` | The coach this person joined, or `null` |
+| `bodyweightKg`, `waterGlasses`, `supplements` | `null` when not logged, or when the person chose not to send it |
+| `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
+| `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
+| `sets[]` | `rpe`, `restSec`, `at`, `steps[]` |
+| `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`. A normal set has one step. A drop set has one per drop |
+| `coachNotes[]` | Notes that came back for that day |
+
+## Packets (`share.js`)
+
+`{ v: 1, from: { id, name }, to, days | notes, names }`, compressed and written into a link or a line of text. Kinds: `d` days, `n` notes, `i` invite. `names` (days only) maps an exercise's old name to its new one, so a rename follows on the coach's side, days and notes alike. Incoming packets are rebuilt field by field before anything is saved.
+
+## Storage keys
+
+| Key | Holds |
+| --- | --- |
+| `kinetic_sessions`, `kinetic_custom_templates`, `kinetic_pr_records`, `kinetic_supps`, `kinetic_vitD_last`, `kinetic_webhook_url` | As in the first version. Old data opens as it is |
+| `kinetic_axis_profile` | Who this phone belongs to |
+| `kinetic_axis_clients` | A coach's clients and the notes written for them. Separate from the coach's own workouts |
+| `kinetic_axis_coach_notes` | Notes a person got from their coach |
+| `kinetic_axis_draft` | The workout in progress, saved on every tap |
+| `kinetic_axis_settings` | Rest timer, sound, palette, the order of the workouts, renamed exercises and the muscle a person gave one |
+| `kinetic_axis_vault` | Which version of each record this device last saw (`vault.js`) |
+| IndexedDB `kinetic_axis_media` | Technique photos, videos and links. They leave only one at a time by the person's tap, or in a full backup (.zip) |
+
+## The second copy (`vault.js`)
+
+Inside Claude the same records are also kept in the page's private store, one document per workout and per setting: `{ v, t }`, or `{ gone, t }` when deleted. The newer time wins. On the open web nothing of this runs and everything stays on the phone.
+
+## Live sync, later
+
+It needs a database, sign-in, and rules so that a coach reads only their own clients. The ids above are ready to be the row keys.
