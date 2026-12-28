@@ -21,7 +21,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 
 ## Kept on the phone only
 
-`kinetic_supps[day]` also holds `e` (what was eaten from the meal plan, in grams of protein that are already in the day's protein), `hr` (resting heart rate), `hv` (HRV, ms) and `z` (which numbers came from a strap). None of these are in the day record, so a coach sees the protein and the sleep but not the menu or the heart numbers.
+`kinetic_supps[day]` also holds `e` (what was eaten from the meal plan, in grams of protein that are already in the day's protein), `hr` (resting heart rate), `hv` (HRV, ms) and `z` (which numbers came from a strap). With the strap link on (`cloud.js`), sleep, `hr` and `hv` also pass through the person's own private database, and nothing else does. None of these are in the day record, so a coach sees the protein and the sleep but not the menu or the heart numbers.
 
 ## Packets (`share.js`)
 

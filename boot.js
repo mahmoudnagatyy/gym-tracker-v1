@@ -9,6 +9,6 @@ Vault.onapply = put => Log.quiet(() => { const mineNow = D && Date.now() - num(D
 render(); setInterval(tick, 250);
 Media.load().then(() => { if (Media.list.length && !S.sheet && !$('.log.kb')) render(); });
 const incoming = () => { if (!/^#in=/.test(location.hash)) return; const h = location.hash; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} receive(h); };
-incoming(); window.addEventListener('hashchange', incoming);
+Cloud.pull(); incoming(); window.addEventListener('hashchange', incoming);
 try { if (navigator.storage && navigator.storage.persist && Store.get(DRAFT, null)) navigator.storage.persist().catch(() => {}); } catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => r.active && r.active.postMessage({ palette: S.pal })).catch(() => {});
