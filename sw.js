@@ -16,6 +16,8 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const c = await caches.open(CACHE), key = u.origin + u.pathname, saved = await c.match(key);
     const net = () => fetch(pic ? e.request : new Request(e.request.mode === 'navigate' ? e.request.url : e.request, { cache: 'no-cache' })).then(r => { if (r.ok && r.status === 200) c.put(key, r.clone()); return r; });
+    // A file with a version (?v=) is that version or nothing: the page and its files are never from two different updates, however slow the network is.
+    if (!pic && u.search) { const hit = await c.match(u.href); if (hit) return hit; try { const r = await fetch(new Request(e.request.url, { cache: 'no-cache' })); if (r.ok && r.status === 200) { for (const q of await c.keys()) { const x = new URL(q.url); if (x.pathname === u.pathname && x.search) await c.delete(q); } await c.put(u.href, r.clone()); await c.put(key, r.clone()); } return r; } catch (x) { return saved || Response.error(); } }
     if (pic) return saved || net(); if (!saved) return net(); const n = net(); n.catch(() => {});
     return Promise.race([n.catch(() => saved), new Promise(r => setTimeout(() => r(saved), 2500))]);
   })());

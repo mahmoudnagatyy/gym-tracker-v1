@@ -24,7 +24,12 @@ const Share = {
   page: kind => kind === 'd' || kind === 'l' ? (COACH ? '' : COACHURL) : MAIN,
   link(code) { return this.web() ? new URL(this.page(code[0]) || location.pathname, location.href.split('#')[0]).href + '#in=' + code : 'AXIS1:' + code; },
   async unpack(text) {
-    const m = /(?:#in=|AXIS1:)([dinsel])([zp])([A-Za-z0-9_-]+)/.exec(String(text || '').replace(/\s+(?=[A-Za-z0-9_-]{40,})/g, ' ')); if (!m || m[3].length > 4e6) return null;
+    // WhatsApp adds a date and a name, hidden marks, and sometimes breaks the link over lines: the pieces are tried one by one, joined, until they make a whole.
+    const t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '').replace(/%23in(?:=|%3D)/gi, '#in='), at = /(?:#in=|AXIS1:)\s*([dinsel])([zp])/.exec(t); if (!at) return null;
+    const run = /^[A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)*/.exec(t.slice(at.index + at[0].length).replace(/^\s+/, '')); if (!run || run[0].length > 4e6) return null; const bits = run[0].split(/\s+/).slice(0, 4000); let code = '';
+    for (let i = 0; i < bits.length; i++) { code += bits[i]; if (i > 60 && i < bits.length - 60) continue; const p = await this.unpack1([0, at[1], at[2], code]); if (p) return p; } return null;
+  },
+  async unpack1(m) {
     try {
       let bytes = Uint8Array.from(atob(m[3].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
