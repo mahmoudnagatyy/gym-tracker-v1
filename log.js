@@ -26,6 +26,8 @@ const Log = {
   set: s => s ? setText(s) : '',
   sets(name, a, b, put) {                          // two versions of one exercise
     const x = a.sets || [], y = b.sets || [], n = Math.max(x.length, y.length);
+    // One set taken out from between the others: said once, not as a change to every set after it.
+    if (y.length === x.length - 1) { const J = JSON.stringify, k = y.findIndex((s, i) => J(s) !== J(x[i])); if (k >= 0 && isDone(x[k]) && y.slice(k).every((s, i) => J(s) === J(x[k + 1 + i]))) return put({ g: 'sets', h: `Took out ${name}, set ${k + 1}`, b: this.set(x[k]), n: '' }); }
     for (let i = 0; i < n; i++) { const p = isDone(x[i]) ? x[i] : null, q = isDone(y[i]) ? y[i] : null, P = p ? this.set(p) : '', Q = q ? this.set(q) : ''; if (P === Q) { if (p && q && (p.rpe || 0) !== (q.rpe || 0)) put({ g: 'sets', h: `Effort, ${name}, set ${i + 1}`, b: p.rpe ? String(p.rpe) : '', n: q.rpe ? String(q.rpe) : '' }); continue; } put({ g: 'sets', h: `${p ? q ? 'Changed' : 'Took out' : 'Logged'} ${name}, set ${i + 1}`, b: P, n: Q, i, p: p || null, q: q || null }); }
     if ((a.notes || '') !== (b.notes || '')) put({ g: 'sets', h: `Note on ${name}`, b: this.note(a.notes), n: this.note(b.notes) });
   },

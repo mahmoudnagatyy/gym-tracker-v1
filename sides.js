@@ -34,7 +34,7 @@ const Two = {
     this.each(n, (q, s) => { if (first ? q.b != null || !(num(q.w) > 0) : q.o == null) return; const o = first ? num(q.w) : num(q.o); if (!how) { q.w = o; delete q.b; delete q.o; } else { q.o = o; q.b = how === 'side' ? b : Math.min(b, o); q.w = how === 'side' ? this.up(o, b) : o; } if (s) T.add(s); });
     T.forEach(s => { s.totalVolume = Math.round(s.exercises.reduce((v, e) => v + exVolume(e), 0) * 100) / 100; });
     const pr0 = first ? Data.prs[n] || null : c.pr, lg = Object.assign({}, Data.settings.lg), lg0 = first ? lg[n] : c.lg, up = v => how === 'side' ? this.up(v, b) : num(v);
-    if (pr0) Data.prs[n] = Object.assign({}, pr0, { weight: up(pr0.weight), volume: up(pr0.weight) * num(pr0.reps) }); else delete Data.prs[n]; if (lg0) { lg[n] = up(lg0); Data.settings.lg = lg; }
+    if (pr0) Data.prs[n] = Object.assign({}, pr0, { weight: up(pr0.weight), volume: up(pr0.weight) * num(pr0.reps), drops: undefined }); else delete Data.prs[n]; if (lg0) { lg[n] = up(lg0); Data.settings.lg = lg; }
     Data.hydratePRs(); this.set(n, how ? { old: how, pr: pr0 ? clone(pr0) : undefined, lg: lg0 || undefined } : { old: undefined, pr: undefined, lg: undefined }); Data.saveSessions(); Data.saveCustoms(); if (D) { if (cur() && cur().name === n) fill(); save(); }
   },
   // Numbers that arrive later from the same old notes are read the way the person already said.

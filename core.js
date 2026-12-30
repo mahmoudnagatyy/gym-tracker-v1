@@ -377,7 +377,13 @@ const exVolume = ex => doneSets(ex).reduce((t, s) => t + setVolume(s), 0);
 const e1rm = s => (num(s.w) > 0 && num(s.r) > 0 && !s.sec) ? (num(s.r) === 1 ? num(s.w) : num(s.w) * (1 + num(s.r) / 30)) : 0;
 // A set entered by its side keeps the bar it was on (b); w is always the total. See sides.js.
 const sideKg = x => Math.round(Math.max(0, num(x.w) - num(x.b)) / 2 * 100) / 100, wAsk = x => x.b != null ? sideKg(x) : num(x.w);
-const topSet = sets => sets.reduce((b, s) => (!b || num(s.w) > num(b.w) || (num(s.w) === num(b.w) && num(s.r) > num(b.r))) ? s : b, null);
+// How sets are compared, everywhere: by the volume of the whole set, weight × reps with its drops counted. Weight alone never decides.
+// With no weight there is no volume, so reps are compared; a hold goes by its seconds, times the weight held if there is one. A set with a weight beats one without.
+const total1 = (s, f) => stepsOf(s).reduce((t, x) => t + num(f(x)), 0);
+const scoreOf = s => { const v = setVolume(s); if (v > 0) return { k: 4, v }; const r = total1(s, x => x.r); if (r > 0) return { k: 3, v: r }; const l = total1(s, x => num(x.w) * num(x.sec)); return l > 0 ? { k: 2, v: l } : { k: 1, v: total1(s, x => x.sec) }; };
+const cmpSet = (a, b) => { const x = scoreOf(a), y = scoreOf(b), d = x.k - y.k || x.v - y.v; return Math.abs(d) > .004 ? d : total1(a, q => q.sec) - total1(b, q => q.sec); };
+const better = (a, b) => cmpSet(a, b) > 0;
+const topSet = sets => sets.reduce((b, s) => !b || better(s, b) || (!better(b, s) && num(s.w) > num(b.w)) ? s : b, null);
 const stepText = x => {
   const side = x.side === 'one' ? ' one side' : x.side === 'both' ? ' both' : '';
   if (num(x.sec) > 0) return `${kg(x.w)} kg${x.b != null ? ` (${kg(sideKg(x))} a side)` : ''}, ${num(x.sec)} s hold${side}`;
@@ -446,12 +452,12 @@ const Data = {
   saveCustoms() { return Store.set('kinetic_custom_templates', this.customs); },
   saveSettings() { return Store.set('kinetic_axis_settings', this.settings); },
   saveSupps() { return Store.set('kinetic_supps', this.supps); },
-  // Same rule and shape as the old app (best weight × reps in one set), so its records carry on.
+  // Same shape as the old app and the same rule, the best volume in one set, so its records carry on. Drops count in their set.
   hydratePRs() {
     this.sessions.forEach(s => s.exercises.forEach(ex => (ex.sets || []).forEach(x => {
-      const v = num(x.w) * num(x.r); if (v <= 0) return;
+      const v = Math.round(setVolume(x) * 100) / 100; if (v <= 0) return;
       const prev = this.prs[ex.name];
-      if (!prev || v > num(prev.volume)) this.prs[ex.name] = { exercise: ex.name, volume: v, weight: num(x.w), reps: num(x.r), date: s.date };
+      if (!prev || v > num(prev.volume)) this.prs[ex.name] = { exercise: ex.name, volume: v, weight: num(x.w), reps: num(x.r), date: s.date, ...(x.drops && x.drops.length ? { drops: clone(x.drops) } : {}) };
     })));
     Store.set('kinetic_pr_records', this.prs);
   },
@@ -494,11 +500,12 @@ const Data = {
   // Which muscle an exercise trains, said by the person. It changes every place the exercise appears.
   setMuscle(name, m) { const put = e => { if (e.name === name) { e.primary = m; e.secondary = 'General'; } }; this.customs.forEach(t => t.exercises.forEach(put)); this.sessions.forEach(s => s.exercises.forEach(put)); this.settings.muscles = Object.assign({}, this.settings.muscles, { [name]: m }); this.saveCustoms(); this.saveSessions(); this.saveSettings(); },
   muscle(name) { const l = this.settings.muscles || {}; if (l[name]) return l[name]; const m = metaOf(name); if (m) return m.primary; for (const w of this.customs.concat(this.starter().workouts, this.sessions)) { const e = w.exercises.find(x => x.name === name && x.primary && x.primary !== 'Other'); if (e) return e.primary; } return 'Other'; },
-  // Exercises added while training stay in the workout, in the order they were done. Returns the workout's id and how many were new.
+  // Exercises added while training stay in the workout, at the place they had in it today. Returns the workout's id and how many were new.
   keepAdded(d) {
     const add = d.exercises.filter(e => e.add && e.keep !== false && doneSets(e).length); if (!add.length) return { id: d.type, n: 0 };
-    const w = this.ownCopy(d.type); if (!w) return { id: d.type, n: 0 }; const first = e => (doneSets(e).find(x => x.at) || {}).at || '9'; let n = 0;
-    add.sort((a, b) => first(a) < first(b) ? -1 : first(a) > first(b) ? 1 : 0).forEach(e => { if (w.exercises.some(x => x.name === e.name)) return; const k = doneSets(e).length; w.exercises.push({ name: e.name, primary: e.primary, secondary: e.secondary, sets: k, maxSets: k, reps: e.reps || '8-12' }); e.new1 = 1; n++; });
+    const w = this.ownCopy(d.type); if (!w) return { id: d.type, n: 0 }; let n = 0; const at = e => w.exercises.findIndex(x => x.name === e.name || (e.was && x.name === e.was));
+    const place = e => { const i = d.exercises.indexOf(e); for (let k = i - 1; k >= 0; k--) { let j = at(d.exercises[k]); if (j < 0) continue; const g = w.exercises[j].ss; while (g && j < w.exercises.length - 1 && w.exercises[j + 1].ss === g) j++; return j + 1; } for (let k = i + 1; k < d.exercises.length; k++) { const j = at(d.exercises[k]); if (j >= 0) return j; } return w.exercises.length; };
+    add.forEach(e => { if (w.exercises.some(x => x.name === e.name)) return; const k = doneSets(e).length; w.exercises.splice(place(e), 0, { name: e.name, primary: e.primary, secondary: e.secondary, sets: k, maxSets: k, reps: e.reps || '8-12' }); e.new1 = 1; n++; });
     this.saveCustoms(); return { id: w.id, n, names: add.filter(e => e.new1).map(e => { delete e.new1; return e.name; }) };
   },
   nameNow(n) { const m = this.settings.names || {}; let k = 0; while (n && m[n] && k++ < 20) n = m[n]; return n; },
@@ -515,10 +522,16 @@ const Data = {
   },
   best(name, exceptId) {
     const sets = [];
-    this.sessions.forEach(s => { if (s.id !== exceptId) s.exercises.forEach(e => { if (e.name === name) doneSets(e).forEach(x => sets.push(...stepsOf(x).filter(isDone))); }); });
-    this.starter().workouts.concat(this.customs).forEach(t => t.exercises.forEach(e => { if (e.name === name) (e.base || []).forEach(x => sets.push(...stepsOf(x).filter(isDone))); }));
-    const p = this.prs[name]; if (p && !exceptId) sets.push({ w: num(p.weight), r: num(p.reps) });
-    return topSet(sets.filter(x => !x.sec && num(x.r) > 0));
+    this.sessions.forEach(s => { if (s.id !== exceptId) s.exercises.forEach(e => { if (e.name === name) sets.push(...doneSets(e)); }); });
+    this.starter().workouts.concat(this.customs).forEach(t => t.exercises.forEach(e => { if (e.name === name) sets.push(...(e.base || []).filter(isDone)); }));
+    const p = this.prs[name]; if (p && !exceptId) sets.push(Object.assign({ w: num(p.weight), r: num(p.reps) }, p.drops ? { drops: p.drops } : {}));
+    return topSet(sets.filter(x => !x.sec && num(x.r) > 0)) || topSet(sets);
+  },
+  // The heaviest weight ever moved for a rep. Shown beside the best set; it never decides which set was better.
+  heaviest(name) {
+    let m = 0; const see = l => (l || []).forEach(s => stepsOf(s).forEach(x => { if (!x.sec && num(x.r) > 0 && num(x.w) > m) m = num(x.w); }));
+    this.sessions.forEach(s => s.exercises.forEach(e => { if (e.name === name) see(e.sets); })); this.starter().workouts.concat(this.customs).forEach(t => t.exercises.forEach(e => { if (e.name === name) see(e.base); }));
+    return Math.max(m, num((this.prs[name] || {}).weight));
   },
   streak() {
     const dates = new Set(this.sessions.map(s => s.date)), t = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
@@ -544,7 +557,7 @@ const Data = {
   // Exercises it added to the saved workout go too, unless they were done some other day. Returns the way back.
   remove(id) {
     const s = this.sessions.find(x => x.id === id); if (!s) return () => {}; const prs = clone(this.prs), tpls = clone(this.customs); this.sessions = this.sessions.filter(x => x.id !== id);
-    s.exercises.forEach(ex => { const p = this.prs[ex.name]; if (!p || p.date !== s.date || !(ex.sets || []).some(x => num(x.w) * num(x.r) === num(p.volume))) return; delete this.prs[ex.name]; const b = (s.pb || {})[ex.name]; if (b) this.prs[ex.name] = Object.assign({}, b); });
+    s.exercises.forEach(ex => { const p = this.prs[ex.name]; if (!p || p.date !== s.date || !(ex.sets || []).some(x => [setVolume(x), num(x.w) * num(x.r)].some(v => Math.abs(v - num(p.volume)) < .01))) return; delete this.prs[ex.name]; const b = (s.pb || {})[ex.name]; if (b) this.prs[ex.name] = Object.assign({}, b); });
     const w = (s.added || []).length ? this.customs.find(t => t.id === s.type) : null; if (w) { w.exercises = w.exercises.filter(e => !s.added.includes(e.name) || this.sessions.some(x => x.exercises.some(q => q.name === e.name && doneSets(q).length))); this.saveCustoms(); }
     this.hydratePRs(); this.saveSessions(); Sync.push();
     return () => { this.sessions.push(s); this.prs = prs; if (w) { this.customs = tpls; this.saveCustoms(); } this.hydratePRs(); this.saveSessions(); Sync.push(); };
