@@ -317,7 +317,6 @@ const PROGRAMS = [
 // can both load it. Storage keys keep their old kinetic_* names on purpose:
 // renaming the app must never touch anyone's history.
 // ---------------------------------------------------------------------------
-const BRAND = { name: 'AXIS', line: 'Beat your last set' };
 
 // More exercises. `aka` holds other ways people write the name, so search finds them.
 const MY_EXERCISES = [
@@ -544,7 +543,7 @@ const Data = {
   finish(draft) {
     const s = normalizeSession(Object.assign({}, draft));
     ['active', 'step', 'rest', 'pad', 'editing', 'lastLogAt', 'logged', 'savedAt', 'pre', 'post'].forEach(k => delete s[k]);
-    s.exercises.forEach(ex => { delete ex.add; delete ex.keep; delete ex.was; ex.sets.forEach(x => { delete x.open; }); });   // a set left half done keeps the parts that were done
+    s.exercises.forEach(ex => { delete ex.add; delete ex.keep; delete ex.was; delete ex.tip; delete ex.kg; delete ex.rest; ex.sets.forEach(x => { delete x.open; }); });   // a set left half done keeps the parts that were done
     let sets = 0, vol = 0, rpe = 0, n = 0;
     s.exercises.forEach(ex => doneSets(ex).forEach(x => { sets++; vol += setVolume(x); if (x.rpe) { rpe += num(x.rpe); n++; } }));
     s.totalSets = sets; s.totalVolume = Math.round(vol * 100) / 100; s.avgRPE = n ? Math.round(rpe / n * 100) / 100 : null; s.v = 2;

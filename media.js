@@ -35,7 +35,7 @@ const Media = {
     const meta = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ex: this.key(name), kind: video ? 'video' : 'photo', caption: '', thumb, type: blob.type || type, size: blob.size, secs, at: Date.now() };
     try { return { item: await this.put(meta, blob) }; } catch (e) { return { err: e && e.name === 'QuotaExceededError' ? this.full() : 'The phone didn’t keep that file. Try again, or a shorter video.' }; }
   },
-  full: () => 'This phone has no room left for AXIS files. Delete a video here, then add it again.',
+  full: () => 'This phone has no room left for ' + BRAND.name + ' files. Delete a video here, then add it again.',
   site(u) { const h = u.hostname.replace(/^(www|m|vm|vt)\./, ''); return /tiktok/.test(h) ? 'TikTok' : /youtu/.test(h) ? 'YouTube' : /instagram/.test(h) ? 'Instagram' : h; },
   async addLink(name, text) {
     const m = /https?:\/\/[^\s"'<>]+/i.exec(text || '') || /^(?:www\.)?[a-z0-9-]+\.[a-z]{2,}\/[^\s"'<>]+/i.exec((text || '').trim()); let u; try { u = new URL(/^https?:/i.test(m[0]) ? m[0] : 'https://' + m[0]); } catch (e) { return { err: 'Paste the whole link, like the one Share gives you in TikTok or YouTube.' }; }

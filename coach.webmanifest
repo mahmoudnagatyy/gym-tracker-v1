@@ -1,27 +1,27 @@
 {
-  "name": "AXIS Coach",
-  "short_name": "AXIS Coach",
+  "name": "LADO Coach",
+  "short_name": "LADO Coach",
   "description": "Every client, day by day.",
   "id": "./coach.html",
   "start_url": "./coach.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0A0805",
-  "theme_color": "#0A0805",
+  "background_color": "#081711",
+  "theme_color": "#081711",
   "icons": [
     {
-      "src": "icon-180.png",
+      "src": "icon-coach-180.png",
       "sizes": "180x180",
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-coach-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-coach-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

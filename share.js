@@ -25,7 +25,7 @@ const Share = {
   link(code) { return this.web() ? new URL(this.page(code[0]) || location.pathname, location.href.split('#')[0]).href + '#in=' + code : 'AXIS1:' + code; },
   async unpack(text) {
     // WhatsApp adds a date and a name, hidden marks, and sometimes breaks the link over lines: the pieces are tried one by one, joined, until they make a whole.
-    const t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '').replace(/%23in(?:=|%3D)/gi, '#in='), at = /(?:#in=|AXIS1:)\s*([dinsela])([zp])/.exec(t); if (!at) return null;
+    const t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '').replace(/%23in(?:=|%3D)/gi, '#in='), at = /(?:#in=|AXIS1:)\s*([dinselam])([zp])/.exec(t); if (!at) return null;
     const run = /^[A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)*/.exec(t.slice(at.index + at[0].length).replace(/^\s+/, '')); if (!run || run[0].length > 4e6) return null; const bits = run[0].split(/\s+/).slice(0, 4000); let code = '';
     for (let i = 0; i < bits.length; i++) { code += bits[i]; if (i > 60 && i < bits.length - 60) continue; const p = await this.unpack1([0, at[1], at[2], code]); if (p) return p; } return null;
   },
@@ -35,9 +35,12 @@ const Share = {
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const o = JSON.parse(new TextDecoder().decode(bytes));
       if (!o || o.v !== 1 || !o.from || !this.validId(o.from.id)) return null;
-      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link', a: 'put' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), put: this.cleanPut(o.put), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), start: this.cleanStart(o.start), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
+      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link', a: 'put', m: 'move' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], f: o.f === 1, c: m[1] === 'm' && o.c && this.validId(o.c.id) ? { id: o.c.id, name: this.str(o.c.name, 60) } : null, m: m[1] === 'm' ? this.cleanMove(o.m) : null, setup: this.cleanSetup(o.setup), put: this.cleanPut(o.put), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), start: this.cleanStart(o.start), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
     } catch (e) { return null; }
   },
+
+  // A signup on its way from the browser to the home screen. Health answers are never in it: they come from the database, or are asked again.
+  cleanMove(o) { if (!o || !/^(new|started|sent|accepted)$/.test(o.s || '')) return null; return { s: o.s, p: this.str(o.p, 24), t: Object.prototype.hasOwnProperty.call(Q1, o.t || '') || /^(who|agree|send)$/.test(o.t || '') ? o.t : 'who', a: Ask.clean(o.a), l: o.l !== 0, b: o.b === 1, at: num(o.at) || 0, i: /^[0-9A-Za-z]{26,100}$/.test(o.i || '') ? o.i : '' }; },
 
   // --- anything that arrives is rebuilt field by field, never trusted as it came ---
   str: (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n),

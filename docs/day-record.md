@@ -58,3 +58,12 @@ One invite, opened once within 7 days, joins a person and a coach through a priv
 ## Left for you (`extra.js`)
 
 Something asked for can be put in one finished workout without a tap: sets that weren't logged, or a correction of the order and the superset. It waits as one row in the private database, for one box or one link, and only a phone that holds that secret is told. The phone counts what is there already, changes that one workout, says so on the home screen with Undo, and marks the row as taken. No such workout: nothing changes and it waits.
+
+## One plan, two people (`follow.js`)
+
+With the link on, a person's plan travels beside their days, in the place of a day that never was (`2000-01-02`): `{ workouts: [{ id, name, exercises: [{ name, muscle, sets, superset, was[] }] }], week }`. Workouts, exercises, order, number of sets, supersets and the week, and no weights. It is compared like a day, so a later change follows by itself.
+
+- **At the coach:** the client's plan or their own, one switch on home (`settings.follow = { id, on }`). The first plan from a coach's only client is on by itself; with more clients the coach picks. Nothing on the coach's side can change the client's plan.
+- **What the coach logs** is a workout of their own (`type` is `F-<client>-<workout>`), kept with their own history and sent to nobody.
+- **A change while the coach trains** waits: a running workout holds its own copy. Home says afterwards what changed.
+- **Stopping:** the last plan stays on the coach's phone, unless the person asks for everything back.

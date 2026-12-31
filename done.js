@@ -1,7 +1,7 @@
 // done.js: a finished workout as a page. The same blocks show it at the finish, in History and on the coach's side.
 // One block for an exercise, one for a superset with its rounds. A set is a row: weight, reps, and what is worth knowing about it at the end.
 const setRow = (x, k, end) => { const w = num(x.w) || x.b != null ? bySide(x) ? `<b>${kg(sideKg(x))}</b> <i>kg</i> <small>a side</small>` : `<b>${kg(x.w)}</b> <i>kg</i>` : x.sec != null ? '' : '<b>Body</b>'; return `<div class="sr${k ? ' drp' : ''}"><span>${w}</span> <span><b>${x.sec != null ? `${num(x.sec)} s` : `× ${reps(x)}`}</b></span> <span class="se">${[k ? `<em>${x.sec != null ? 'hold' : 'drop'}</em>` : x.sec != null ? '<em>hold</em>' : '', x.slow ? '<em>slow</em>' : '', x.side ? `<em>${x.side === 'one' ? 'one side' : 'both sides'}</em>` : '', end || ''].filter(Boolean).join(' ')}</span></div>`; };
-const setRows = ({ x, g, b }) => stepsOf(x).map((q, k) => setRow(q, k, k ? '' : [x.rpe ? `<em>effort ${x.rpe}</em>` : '', b ? '<em class="bst">Best</em>' : '', g ? `<strong class="${g.up ? 'up' : ''}">${g.text.replace(' vol', '')}</strong>` : ''].filter(Boolean).join(' '))).join('');
+const setRows = ({ x, g, b }) => stepsOf(x).map((q, k) => setRow(q, k, k ? '' : [x.rpe ? `<em>effort ${x.rpe}</em>` : '', b ? '<em class="bst">Best</em>' : '', g ? `<strong class="${g.up ? 'up' : ''}">${g.text.replace(' volume', '')}</strong>` : ''].filter(Boolean).join(' '))).join('');
 const setTable = rows => `<ol class="sl stb">${rows.map(r => `<li>${setRows(r)}</li>`).join('')}</ol>`;
 setList = sets => setTable(sets.map(x => ({ x })));
 // l: [{ name, muscle, ss, notes, rest, rows: [{ x, g, b }] }], in the order of the workout. foot(e): what else belongs under an exercise.
