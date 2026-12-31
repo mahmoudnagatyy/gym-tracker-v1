@@ -104,9 +104,35 @@ async function receive(text) {
   if (p.kind === 'invite') { S.sheet = 'join'; S.arg = { from: p.from }; S.back = null; return render(); }
   if (p.kind === 'notes') { if (p.to !== Data.profile.id) return no('Those notes are for someone else.'); const n = Share.addNotes(p); S.sheet = null; if (S.view !== 'log') S.view = 'home'; render(); return toast(n ? `${plural(n, 'note')} from ${p.from.name || 'your coach'}` : 'You already have these notes'); }
   if (p.kind === 'plan') { if (!p.plan) return no('That link has no meals in it.'); const was = Plan.get(); S.sheet = null; return ask(`Put ${p.plan.n} in Body?`, `${plural(p.plan.days.length, 'day')} of meals. Tick one when you eat it and its protein is counted.${was ? ' It takes the place of the plan you have.' : ''}`, 'Put it in', () => { if (was && was.n === p.plan.n) Object.assign(p.plan, { cook: was.cook, have: was.have || {} }); Data.settings.plan = p.plan; Data.saveSettings(); S.day = null; if (S.view !== 'log') S.view = 'body'; S.sheet = null; render(); if (S.view === 'body') openS('plan', { v: 'week' }); }); }
+  if (p.kind === 'put') { if (!p.put) return no('That message has no sets in it.'); const l = putPlaces(p.put); if (!l.length) return no('There is no workout to add it to yet. Finish one first.'); S.back = null; S.sheet = 'putin'; S.arg = { put: p.put, to: l[0].id }; return render(); }
   if (p.kind === 'setup') { if (!p.setup || !p.setup.workouts.length) return no('That link has no numbers in it.'); const w = p.setup.workouts; S.sheet = null; return ask('Put your numbers in?', `They become the sets to beat in ${list(w.map(x => x.day))}. What you logged stays.`, 'Put them in', () => { Share.addSetup(p); S.sheet = null; if (S.view !== 'log') S.view = 'home'; render(); toast('Your numbers are in'); }); }
   if (!p.days.length && !p.start) return no('That message has no days in it.');
   S.sheet = null; ask(Share.has(p.from.id) ? `Add ${p.days.length ? plural(p.days.length, 'day') : 'the starting numbers'} from ${p.from.name || 'this client'}?` : `Add ${p.from.name || 'this client'} to your clients?`, `${p.days.length ? `${plural(p.days.length, 'day')} of training${p.start ? ', and the numbers they started from' : ''}` : 'The numbers they started from, workout by workout'}. It stays apart from your own workouts.`, 'Add', () => { Data.profile.role = 'coach'; Data.saveProfile(); Share.addDays(p); Share.clients[p.from.id].seenAt = new Date().toISOString(); Share.saveClients(); S.client = p.from.id; S.all = false; S.view = 'clients'; S.sheet = null; render(); });
+}
+
+// --- sets that arrive for a workout you did -----------------------------------------------------------------------------
+// They join that workout and nothing else changes: not the other exercises, not the saved split. The one in progress comes first, then the workout of that day.
+const putPlaces = q => { const l = Data.byDate(true).slice(0, 4), near = s => q.on ? Math.abs(Math.round((parseYmd(s.date) - parseYmd(q.on)) / DAY)) : 0; l.sort((a, b) => near(a) - near(b)); return (D && !D.editing ? [D] : []).concat(l.slice(0, 3)); };
+const putSets = e => e.sets.map(s => Two.saved(e.name, s, true)), putHas = (w, q) => q.ex.every(e => { const x = w.exercises.find(y => norm(y.name) === norm(e.name)); if (!x) return false; const have = doneSets(x).map(setText).join('|'); return have.includes(putSets(e).map(setText).join('|')); });
+SHEETS.putin = ({ put: q, to }) => {
+  const l = putPlaces(q), w = l.find(x => x.id === to) || l[0], has = putHas(w, q);
+  return { cls: 'tall-p', h: `${hd('Add to your workout')}${q.ex.map((e, i) => `<h3>${esc(e.name)}${q.ss && i ? '<em>Superset</em>' : ''}</h3>${setList(putSets(e))}`).join('')}<h3>${l.length > 1 ? 'Which workout' : 'Into'}</h3><div class="card ls">${l.map(x => check('putto', esc(x.id), x === w, esc(title({ label: Data.labelOf(x) })), x === D ? 'The one you are in now' : dayOf(x.date))).join('')}</div>${has ? '<p class="mute sm">These sets are in that workout already.</p>' : ''}<button class="go" data-a="putok"${has ? ' disabled' : ''}>Add it</button><p class="mute sm">Only this is added. Everything else in the workout stays as it is.</p>` };
+};
+// Sets into a workout, t: after what was logged of the exercise that day, or as a new exercise. A superset ends up side by side.
+function putMix(t, q, live1) {
+  const id = q.ss && !q.ex.some(e => t.exercises.some(x => norm(x.name) === norm(e.name) && x.ss && doneSets(x).length)) ? 'p' + Date.now() : null, c = live1 ? cur() : null;
+  q.ex.forEach(e => { const l = (e.side ? e.sets : putSets(e)).map(s => Object.assign({}, s, { rpe: s.rpe || null, at: null })), x = t.exercises.find(y => norm(y.name) === norm(e.name)), m = metaOf(e.name) || {}, mu = Data.muscle(e.name);
+    if (x) { if (l.length) { const k = x.sets.filter(isDone).length === x.sets.length ? x.sets.length : x.sets.findIndex(s => !isDone(s)), at = k < 0 ? x.sets.length : k; x.sets.splice(at, x.sets.length - at, ...l, ...x.sets.slice(at).filter(isDone)); x.maxSets = Math.max(num(x.maxSets), x.sets.length); } if (id) x.ss = id; }
+    else t.exercises.push(Object.assign({ name: e.name, primary: mu !== 'Other' ? mu : e.muscle || 'Other', secondary: m.secondary || 'General', reps: '8-12', ss: id, maxSets: l.length, sets: l, notes: '' }, live1 ? { add: true, keep: false } : {})); });
+  if (id) { const g = q.ex.map(e => t.exercises.find(x => norm(x.name) === norm(e.name))), at = Math.min(...g.map(x => t.exercises.indexOf(x))), l = t.exercises.filter(x => !g.includes(x)); l.splice(at, 0, ...g); t.exercises = l; if (c) D.active = Math.max(0, l.indexOf(c)); }
+}
+function putIn() {
+  const q = S.arg.put, w = putPlaces(q).find(x => x.id === S.arg.to), live1 = w && w === D; if (!w || putHas(w, q)) return; const was = JSON.stringify(D), before = live1 ? null : clone(w), prs = clone(Data.prs), t = live1 ? D : clone(w); putMix(t, q, live1);
+  const names = list(q.ex.map(e => e.name)); S.sheet = null; S.back = null;
+  if (live1) { if (cur() && D.pad) fill(); save(); marked(was, `${names} added`); S.view = 'log'; return render(); }
+  const ok = Data.finish(t).saved, back = () => { const i = Data.sessions.findIndex(s => s.id === before.id); if (i < 0) return false; Data.sessions[i] = before; Data.prs = prs; Data.hydratePRs(); Data.saveSessions(); Sync.push(); gone = null; return true; };
+  if (!ok) { back(); render(); return toast('This phone is full, so nothing was added'); } if (D) { render(); return toast(`Added to ${dayOf(t.date)}`); }
+  S.view = 'home'; S.pick = null; gone = { msg: `${names} added`, sub: `${title({ label: Data.labelOf(t) })}, ${dayOf(t.date)}`, at: Date.now(), back }; render(); const s = $('.scroll'); if (s) s.scrollTop = 0;
 }
 
 // --- backup ------------------------------------------------------------------------------------------------------------
@@ -122,8 +148,20 @@ async function openBackup(f) {
   try { if (/\.zip$/i.test(f.name || '') || f.type === 'application/zip') { files = await Zip.open(f); o = JSON.parse(await textOf(files['axis-backup.json'])); list = files['technique.json'] ? JSON.parse(await textOf(files['technique.json'])) : null; } else o = JSON.parse(await textOf(f)); } catch (e) { o = null; }
   if (o && o.data && !o.sessions) o = o.data; if (!o || !Array.isArray(o.sessions)) return toast('That is not an AXIS backup');
   if (D) return toast('Finish the workout in progress first');
-  ask('Open this backup?', `It holds ${plural(o.sessions.length, 'workout')}${list && list.length ? ` and ${plural(list.length, 'technique file')}` : ''}, and replaces what is here now.`, 'Replace', async () => { restoreAll(o); S.sheet = null; S.client = null; S.pick = null; render(); toast('Backup opened'); if (list) { const n = await Media.unpack(list, k => files[k]); render(); toast(n === list.length ? 'Backup opened, with its photos and videos' : `Backup opened. ${plural(list.length - n, 'file')} didn’t fit on this phone`); } });
+  openS('bopen', { o, list, files, add: Data.addFrom(o) });
 }
+// Two ways to open one: its workouts beside yours, or all of it in place of what is here.
+SHEETS.bopen = ({ o, list, add }) => {
+  const n = add.n + add.same, t = list ? list.length : 0, span = add.n ? add.from === add.to ? dayOf(add.from) : `${dayOf(add.from)} to ${dayOf(add.to)}` : '';
+  return { cls: '', h: `${hd('Open this backup')}<p class="mute sm0">It holds ${plural(n, 'workout')}${t ? ` and ${plural(t, 'technique file')}` : ''}.</p>${add.n ? `<p class="fp">${add.n === n ? 'None of them is here yet' : `${add.n} of them ${add.n === 1 ? 'isn’t' : 'aren’t'} here yet`}, ${esc(span)}.</p><button class="go" data-a="bkadd">Add ${plural(add.n, 'workout')}</button><p class="mute sm">They go in beside yours, on their own dates. Your splits, settings and starting numbers stay as they are.</p>` : `<p class="fp">${n ? 'Every workout in it is here already.' : 'It has no workout with a logged set.'}</p>`}<button class="${add.n ? 'plain' : 'go two'}" data-a="bkall">Replace everything here with it</button>` };
+};
+function bkAdd() {
+  const { add } = S.arg, back = Log.quiet(() => add.go()); S.sheet = null; S.back = null; if (!back) { render(); return toast('This phone is full, so nothing was added'); }
+  Log.add({ g: 'set', h: 'Added workouts from a backup', b: '', n: plural(add.n, 'workout') }); S.client = null; S.pick = null; if (!COACH) S.view = 'home';
+  gone = { msg: `${plural(add.n, 'workout')} added`, sub: 'They are in Progress, under History', at: Date.now(), back: () => { Log.quiet(() => back()); Log.add({ g: 'set', h: 'Took the backup’s workouts out again', b: plural(add.n, 'workout'), n: '' }); gone = null; return true; } }; render(); toast(gone.msg);
+  const me = Live.me(); if (Live.on() && me && !me.all) act.lall();
+}
+function bkAll() { const { o, list, files } = S.arg; ask('Replace everything here?', 'What is on this phone now goes, and the backup takes its place.', 'Replace', async () => { restoreAll(o); S.sheet = null; S.client = null; S.pick = null; render(); toast('Backup opened'); if (list) { const n = await Media.unpack(list, k => files[k]); render(); toast(n === list.length ? 'Backup opened, with its photos and videos' : `Backup opened. ${plural(list.length - n, 'file')} didn’t fit on this phone`); } }); }
 const textOf = async b => { if (!b) throw new Error('missing'); return b.text ? b.text() : new Response(b).text(); };
 async function saveFile(name, data, mime) {
   if (inClaude()) {
@@ -202,7 +240,7 @@ Object.assign(act, {
     try { const z = await Zip.make([['axis-backup.json', JSON.stringify(full1())], ['technique.json', JSON.stringify(p.list)], ...p.files]); if (await saveFile(`axis-backup-${day}.zip`, z, 'application/zip')) { toast('Backup saved'); saved(); } } catch (x) { toast('That was too much for this phone. Copy a backup as text instead'); }
   },
   hook() { const v = $('#hook').value.trim(); if (v && !v.startsWith('https://script.google.com/')) return toast('That is not an Apps Script link'); v ? Store.setText('kinetic_webhook_url', v) : Store.del('kinetic_webhook_url'); Sync.push(); render(); toast(v ? 'Connected' : 'Google Sheet is off'); },
-  pull: () => ask('Replace what is here?', 'The copy in your Google Sheet takes its place.', 'Bring it back', async () => { S.sheet = null; render(); toast('Getting your data…'); try { const d = await Sync.pull(), o = d && d.data && !d.sessions ? d.data : d; if (Data.restore(o)) { render(); toast('Your data is back'); } else toast('I found no backup there'); } catch (x) { toast('I couldn’t reach the sheet'); } }),
+  async pull() { if (D) return toast('Finish the workout in progress first'); toast('Getting your data…'); try { const d = await Sync.pull(), o = d && d.data && !d.sessions ? d.data : d; if (o && Array.isArray(o.sessions)) openS('bopen', { o, list: null, files: null, add: Data.addFrom(o) }); else toast('I found no backup there'); } catch (x) { toast('I couldn’t reach the sheet'); } }, bkadd: () => bkAdd(), putto(e) { S.arg.to = e.k; render(); }, putok: () => putIn(), bkall: () => bkAll(),
   wipe: () => ask('Erase everything?', 'Workouts, records, body, clients, technique photos and videos all go, from your Claude account too if they are kept there. Save a backup first.', 'Erase it all', async () => { Log.mute++; ['kinetic_supps', 'kinetic_custom_templates', 'kinetic_pr_records', 'kinetic_axis_clients', 'kinetic_axis_coach_notes', 'kinetic_vitD_last', DRAFT].forEach(k => Store.del(k)); Store.set('kinetic_sessions', []); ['names', 'muscles', 'order', 'gone', 'goals', 'lg', 'supps', 'meals', 'plan', 'week', 'easy', 'easyNo', 'backedAt', 'own', 'two', 'sore', 'vlang'].forEach(k => delete Data.settings[k]); Data.saveSettings(); D = null; for (const x of [...Media.list]) await Media.remove(x.id); Data.load(); Share.load(); Log.mute--; Log.quiet(() => {}); Log.list = []; Log.save(); Voice.setKey(''); S.client = null; S.sheet = null; const l = Cloud.forget(), lk = Live.forget(); render(); toast('Erased'); if (!await l) toast('Erased here, but I couldn’t reach your strap numbers in your database'); else if (!await lk) toast('Erased here. The link to your coach closes as soon as there’s a connection'); })
 });
 let ready = {};                                    // the files on screen by id, read ahead of time so Share can open straight from the tap

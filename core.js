@@ -563,6 +563,25 @@ const Data = {
     return () => { this.sessions.push(s); this.prs = prs; if (w) { this.customs = tpls; this.saveCustoms(); } this.hydratePRs(); this.saveSessions(); Sync.push(); };
   },
   backup() { return { sessions: this.sessions, supps: this.supps, customTemplates: this.customs, prRecords: this.prs }; },
+  // Workouts from a backup, beside what is here. One that is here already is left out, by its id or by what was done that day.
+  // Workouts, settings, starting numbers and the day's other notes stay as they are. Changes nothing until go() is called; that gives the way back.
+  addFrom(o) {
+    const sig = s => s.date.slice(0, 10) + '|' + s.exercises.filter(e => doneSets(e).length).map(e => norm(e.name) + ':' + doneSets(e).map(x => stepsOf(x).map(q => `${num(q.o != null ? q.o : q.w)}x${num(q.r)}x${num(q.sec)}`).join('+')).join(',')).sort().join('|');
+    const ids = new Map(this.sessions.map(s => [s.id, s.date.slice(0, 10)])), have = new Set(this.sessions.map(sig)), out = []; let same = 0, bad = 0; const today = ymd(new Date());
+    (Array.isArray(o && o.sessions) ? o.sessions : []).forEach(q => {
+      if (!q || typeof q !== 'object' || !/^\d{4}-\d\d-\d\d/.test(q.date || '') && !num(q.startMs)) return void bad++; let s; try { s = normalizeSession(clone(q)); } catch (e) { return void bad++; }
+      s.exercises.forEach(e => { e.name = this.nameNow(String(e.name)); }); if (isNaN(parseYmd(s.date)) || s.date.slice(0, 10) > today || !s.exercises.some(e => doneSets(e).length)) return void bad++;
+      const k = sig(s); if (have.has(k) || ids.get(s.id) === s.date.slice(0, 10)) return void same++; while (ids.has(s.id)) s.id += 'b';
+      if (!s.typeLabel) { const t = (Array.isArray(o.customTemplates) ? o.customTemplates : []).find(x => x && x.id === s.type); if (t && t.label && !this.workout(s.type)) s.typeLabel = String(t.label); }
+      delete s.added; delete s.pb; have.add(k); ids.set(s.id, s.date.slice(0, 10)); out.push(s);
+    });
+    out.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.startMs - b.startMs);
+    return { n: out.length, same, bad, from: out.length ? out[0].date : null, to: out.length ? out[out.length - 1].date : null, go: () => {
+      const prs = clone(this.prs), mine = new Set(out.map(s => s.id)); out.forEach(s => { let v = 0; s.exercises.forEach(e => { if (typeof Two !== 'undefined') Two.read(e.name, e.sets); v += exVolume(e); }); s.totalVolume = Math.round(v * 100) / 100; s.totalSets = s.exercises.reduce((n, e) => n + doneSets(e).length, 0); });
+      this.sessions.push(...out); const ok = this.saveSessions(); if (!ok) { this.sessions = this.sessions.filter(s => !mine.has(s.id)); this.saveSessions(); return null; } this.hydratePRs(); Sync.push();
+      return () => { this.sessions = this.sessions.filter(s => !mine.has(s.id)); this.prs = prs; this.hydratePRs(); this.saveSessions(); Sync.push(); };
+    } };
+  },
   restore(o) {
     if (!o || !Array.isArray(o.sessions)) return false;
     Store.set('kinetic_sessions', o.sessions); Store.set('kinetic_supps', o.supps || {}); Store.set('kinetic_custom_templates', o.customTemplates || []); Store.set('kinetic_pr_records', o.prRecords || {});

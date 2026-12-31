@@ -25,7 +25,7 @@ const Share = {
   link(code) { return this.web() ? new URL(this.page(code[0]) || location.pathname, location.href.split('#')[0]).href + '#in=' + code : 'AXIS1:' + code; },
   async unpack(text) {
     // WhatsApp adds a date and a name, hidden marks, and sometimes breaks the link over lines: the pieces are tried one by one, joined, until they make a whole.
-    const t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '').replace(/%23in(?:=|%3D)/gi, '#in='), at = /(?:#in=|AXIS1:)\s*([dinsel])([zp])/.exec(t); if (!at) return null;
+    const t = String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '').replace(/%23in(?:=|%3D)/gi, '#in='), at = /(?:#in=|AXIS1:)\s*([dinsela])([zp])/.exec(t); if (!at) return null;
     const run = /^[A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)*/.exec(t.slice(at.index + at[0].length).replace(/^\s+/, '')); if (!run || run[0].length > 4e6) return null; const bits = run[0].split(/\s+/).slice(0, 4000); let code = '';
     for (let i = 0; i < bits.length; i++) { code += bits[i]; if (i > 60 && i < bits.length - 60) continue; const p = await this.unpack1([0, at[1], at[2], code]); if (p) return p; } return null;
   },
@@ -35,7 +35,7 @@ const Share = {
       if (m[2] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const o = JSON.parse(new TextDecoder().decode(bytes));
       if (!o || o.v !== 1 || !o.from || !this.validId(o.from.id)) return null;
-      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), start: this.cleanStart(o.start), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
+      return { kind: { d: 'days', i: 'invite', n: 'notes', s: 'setup', e: 'plan', l: 'link', a: 'put' }[m[1]], v: 1, k: /^[0-9A-Za-z]{26,100}$/.test(o.k || '') ? o.k : null, code: m[1] + m[2] + m[3], setup: this.cleanSetup(o.setup), put: this.cleanPut(o.put), plan: o.plan ? Plan.clean(o.plan) : null, from: { id: o.from.id, name: this.str(o.from.name, 60) }, to: this.validId(o.to) ? o.to : null, names: this.cleanNames(o.names), start: this.cleanStart(o.start), days: Array.isArray(o.days) ? o.days.map(x => this.cleanDay(x)).filter(Boolean).slice(0, 400) : [], notes: Array.isArray(o.notes) ? o.notes.map(x => this.cleanNote(x)).filter(Boolean).slice(0, 200) : [] };
     } catch (e) { return null; }
   },
 
@@ -43,6 +43,11 @@ const Share = {
   str: (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n),
   n0: (v, max) => Math.min(max, Math.max(0, num(v))),
   cleanSets(a) { return (Array.isArray(a) ? a : []).slice(0, 30).map(s => ({ rpe: this.n0(s && s.rpe, 10) || null, restSec: Math.round(this.n0(s && s.restSec, 900)) || null, steps: (Array.isArray(s && s.steps) ? s.steps : []).slice(0, 10).map(q => Object.assign(q && q.barKg != null ? { barKg: this.n0(q.barKg, 300) } : {}, { kg: this.n0(q && q.kg, 2000), reps: q && q.reps != null ? this.n0(q.reps, 1000) : null, holdSec: this.n0(q && q.holdSec, 7200) || null, side: q && (q.side === 'one' || q.side === 'both') ? q.side : null, slow: !!(q && q.slow) })) })).filter(s => s.steps.length); },
+  // Sets someone wrote down for you, to go into a workout you already did: { on: the day, ss: a superset, ex: [{ name, muscle, sets }] }
+  cleanPut(o) {
+    if (!o || !Array.isArray(o.ex)) return null; const seen = {}, ex = o.ex.slice(0, 10).map(e => ({ name: Data.nameNow(this.str(e && e.name, 80).trim()), muscle: this.str(e && e.muscle, 40), sets: this.cleanSets(e && e.sets).map(s => this.toSet(s)).filter(isDone) })).filter(e => e.name && e.sets.length && !seen[norm(e.name)] && (seen[norm(e.name)] = 1));
+    return ex.length ? { on: /^\d{4}-\d\d-\d\d$/.test(o.on || '') ? o.on : '', ss: !!o.ss && ex.length > 1, ex } : null;
+  },
   cleanDay(d) {
     if (!d || !/^\d{4}-\d\d-\d\d$/.test(d.date || '')) return null; const u = d.supplements;
     return { schema: 'axis.day/1', date: d.date, bodyweightKg: this.n0(d.bodyweightKg, 500) || null, waterGlasses: d.waterGlasses == null ? null : this.n0(d.waterGlasses, 40),

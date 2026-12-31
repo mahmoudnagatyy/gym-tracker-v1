@@ -31,7 +31,7 @@ const partX = (p, k) => k && !S.hold ? `<button class="rx" data-a="partdel" data
 const keepPre = d => { if (d && !d.editing && !d.pre) { const t = Data.customs.find(x => x.id === d.type); d.pre = { type: d.type, tpl: t ? clone(t) : null }; } };
 const putTpl = (id, t) => { const i = Data.customs.findIndex(x => x.id === id); if (t) { if (i >= 0) Data.customs[i] = clone(t); else Data.customs.push(clone(t)); } else if (i >= 0) Data.customs.splice(i, 1); Data.saveCustoms(); };
 let gone = null;                                   // the last thing taken away, while the app is open: { msg, sub, at, back }
-const goneBar = () => !D && gone && Date.now() - gone.at < 6e5 ? `<div class="hrd" role="status"><p><b>${esc(gone.msg)}</b><span>${esc(gone.sub)}</span></p><button data-a="goneback">Undo</button></div>` : '';
+const goneBar = () => gone && (!D || gone.on) && Date.now() - gone.at < (gone.for || 6e5) ? `<div class="hrd" role="status"><p><b>${esc(gone.msg)}</b><span>${esc(gone.sub)}</span></p><button data-a="goneback">Undo</button></div>` : '';
 function cancelNow() {
   const d = D, n = logged(); drop(); if (d.pre) { const now = Data.customs.find(x => x.id === d.type); d.post = now ? clone(now) : null; Log.quiet(() => putTpl(d.type, d.pre.tpl)); }
   const t = clone(d); D = null; S.hold = null; S.sheet = null; S.back = null; S.said = null; S.last = null; S.view = 'home'; S.pick = t.pre ? t.pre.type : t.type; awake(false); save(); gone = { msg: `${title(t)} cancelled`, sub: n ? `${plural(n, 'logged set')} went with it` : 'Nothing was logged', at: Date.now(), back: () => uncancel(t) }; live.textContent = gone.msg; render(); const s = $('.scroll'); if (s) s.scrollTop = 0;
@@ -50,5 +50,5 @@ Object.assign(act, {
   partdel: e => partGone(+e.k), markoff: e => markOff(e.f), stepdel: () => partGone(D.pad.k),
   ssoff() { const ex = cur(), g = mates(ex), was = JSON.stringify(D); S.sheet = null; if (g.length < 3) g.forEach(x => { x.ss = null; }); else ex.ss = null; save(); marked(was, 'Superset is off'); render(); },
   cancelw() { drop(); if (S.hold) S.hold = null; const n = logged(); if (!n) return cancelNow(); ask('Cancel this workout?', `${plural(n, 'logged set')} go${n === 1 ? 'es' : ''} with it. Nothing stays in your history or records.`, 'Cancel it', cancelNow, 'Keep training'); },
-  goneback() { const g = gone; if (g && g.back()) { render(); toast('Put back'); } else { gone = null; render(); } }
+  goneback() { const g = gone; if (g && g.back()) { render(); toast('Put back'); } else { const was = !!gone; gone = null; render(); if (was) toast('It changed since, so nothing was taken out'); } }
 });
