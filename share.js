@@ -42,7 +42,7 @@ const Share = {
   // --- anything that arrives is rebuilt field by field, never trusted as it came ---
   str: (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n),
   n0: (v, max) => Math.min(max, Math.max(0, num(v))),
-  cleanSets(a) { return (Array.isArray(a) ? a : []).slice(0, 30).map(s => ({ rpe: this.n0(s && s.rpe, 10) || null, restSec: Math.round(this.n0(s && s.restSec, 900)) || null, steps: (Array.isArray(s && s.steps) ? s.steps : []).slice(0, 10).map(q => Object.assign(q && q.barKg != null ? { barKg: this.n0(q.barKg, 300) } : {}, { kg: this.n0(q && q.kg, 2000), reps: q && q.reps != null ? this.n0(q.reps, 1000) : null, holdSec: this.n0(q && q.holdSec, 7200) || null, side: q && (q.side === 'one' || q.side === 'both') ? q.side : null, slow: !!(q && q.slow) })) })).filter(s => s.steps.length); },
+  cleanSets(a) { return (Array.isArray(a) ? a : []).slice(0, 30).map(s => ({ rpe: this.n0(s && s.rpe, 10) || null, restSec: Math.round(this.n0(s && s.restSec, 900)) || null, ...(s && s.round ? { round: Math.round(this.n0(s.round, 30)) } : {}), ...(s && s.whole ? { whole: true } : {}), steps: (Array.isArray(s && s.steps) ? s.steps : []).slice(0, 10).map(q => Object.assign(q && q.barKg != null ? { barKg: this.n0(q.barKg, 300) } : {}, { kg: this.n0(q && q.kg, 2000), reps: q && q.reps != null ? this.n0(q.reps, 1000) : null, holdSec: this.n0(q && q.holdSec, 7200) || null, side: q && (q.side === 'one' || q.side === 'both') ? q.side : null, slow: !!(q && q.slow) })) })).filter(s => s.steps.length); },
   // Sets someone wrote down for you, to go into a workout you already did: { on: the day, ss: a superset, ex: [{ name, muscle, sets }] }
   cleanPut(o) {
     if (!o || !Array.isArray(o.ex)) return null; const seen = {}, ex = o.ex.slice(0, 10).map(e => ({ name: Data.nameNow(this.str(e && e.name, 80).trim()), muscle: this.str(e && e.muscle, 40), sets: this.cleanSets(e && e.sets).map(s => this.toSet(s)).filter(isDone) })).filter(e => e.name && e.sets.length && !seen[norm(e.name)] && (seen[norm(e.name)] = 1));
@@ -74,7 +74,7 @@ const Share = {
   },
   cleanNames(o) { return o && typeof o === 'object' && !Array.isArray(o) ? Object.entries(o).slice(0, 200).map(([a, b]) => [this.str(a, 80), this.str(b, 80)]).filter(([a, b]) => a && b && a !== b) : []; },
   cleanNote(n) { const text = this.str(n && n.text, 800).trim(); return text ? { id: this.str(n.id, 60), date: this.str(n.date, 10), exercise: n.exercise ? this.str(n.exercise, 80) : null, set: this.n0(n.set, 50) || null, text, at: this.str(n.at, 30) } : null; },
-  toSet(r) { const [m, ...d] = r.steps.map(q => { const o = { w: num(q.kg), r: q.holdSec ? 0 : q.reps }; if (q.barKg != null) o.b = num(q.barKg); if (q.holdSec) o.sec = q.holdSec; if (q.side) o.side = q.side; if (q.slow) o.slow = true; return o; }); if (d.length) m.drops = d; if (r.rpe) m.rpe = r.rpe; return m; },
+  toSet(r) { const [m, ...d] = r.steps.map(q => { const o = { w: num(q.kg), r: q.holdSec ? 0 : q.reps }; if (q.barKg != null) o.b = num(q.barKg); if (q.holdSec) o.sec = q.holdSec; if (q.side) o.side = q.side; if (q.slow) o.slow = true; return o; }); if (d.length) m.drops = d; if (r.whole) [m, ...d].forEach(q => { if (q.b != null) q.tt = 1; }); if (r.round) m.rd = r.round; if (r.rpe) m.rpe = r.rpe; return m; },
 
   // --- athlete side ---
   days(range, want) {

@@ -74,7 +74,7 @@ const nextPart = (p, from) => { const n = p.steps.length; for (let j = 0; j < n;
 function put(ex, i, steps, rpe, edit, now, open) {
   const old = ex.sets[i], more = old && old.open, m = steps[0], s = Object.assign(step(m), { r: m.sec ? 0 : num(m.r), rpe: rpe || null, at: edit || more ? (old || {}).at || null : D.editing ? null : new Date().toISOString() });
   if (steps.length > 1) s.drops = steps.slice(1).map(x => Object.assign(step(x), x.sec ? { r: 0 } : {}));
-  if (edit || more) { if (old && old.restMs) s.restMs = old.restMs; if (old && old.gp) s.gp = old.gp; } else if (!D.editing && D.lastLogAt && now - D.lastLogAt < 9e5) s.restMs = now - D.lastLogAt;
+  if (edit || more) { if (old && old.restMs) s.restMs = old.restMs; if (old && old.gp) s.gp = old.gp; if (old && old.rd) s.rd = old.rd; } else if (!D.editing && D.lastLogAt && now - D.lastLogAt < 9e5) s.restMs = now - D.lastLogAt;
   if (open && open.length && !more && !edit && s.restMs) s.gp = steps.length;
   if (open && open.length) s.open = open.map(x => Object.assign(step(x), x.x ? { x: true } : {}));
   while (ex.sets.length < i) ex.sets.push({ w: 0, r: 0, rpe: null });
@@ -134,7 +134,7 @@ function finish() {
   D.exercises.forEach(e => {
     const p = prevOf(e).sets, m = muscleOf(e), was = Data.best(e.name), top = topSet(doneSets(e).filter(x => !x.sec)), rows = [], r = top && was && !was.sec ? gain(top, was) : null, h0 = was ? Data.heaviest(e.name) : 0, h1 = Math.max(0, ...doneSets(e).flatMap(stepsOf).filter(x => num(x.r) && !x.sec).map(x => num(x.w))), one = x => clone(Object.assign(step(x), x.drops ? { drops: x.drops } : {})), sz = g => g.u === 'vol' ? g.by : g.by / 1000;
     e.sets.forEach((x, i) => { if (!isDone(x)) return; const g = gain(x, p[i]); rows.push({ x: clone(x), g }); mus[m] = (mus[m] || 0) + 1; if (g && g.up) { const [o, c] = differ(x, p[i]); wn.push({ name: e.name, i, old: o, now: c, text: g.text, kg: g.u === 'vol' ? g.by : 0 }); } if (p.length) { known++; diff += setVolume(x) - (p[i] ? setVolume(p[i]) : 0); } });
-    if (rows.length) list.push({ name: e.name, muscle: m, rows }); if (r && r.up && (!rec || sz(r) > rec.by)) rec = { name: e.name, x: one(top), by: sz(r), text: r.text }; if (h0 && h1 > h0 && (!hv || h1 - h0 > hv.by)) hv = { name: e.name, w: h1, by: h1 - h0 }; if (top && (!best || better(top, best.x))) best = { name: e.name, x: one(top) };
+    if (rows.length) list.push({ name: e.name, muscle: m, ss: e.ss, notes: e.notes, rows }); if (r && r.up && (!rec || sz(r) > rec.by)) rec = { name: e.name, x: one(top), by: sz(r), text: r.text }; if (h0 && h1 > h0 && (!hv || h1 - h0 > hv.by)) hv = { name: e.name, w: h1, by: h1 - h0 }; if (top && (!best || better(top, best.x))) best = { name: e.name, x: one(top) };
   });
   const idle = D.lastLogAt && Date.now() - D.lastLogAt > 18e5, kept = Data.keepAdded(D); D.type = kept.id; if (kept.names) D.added = kept.names; wn.sort((a, b) => b.kg - a.kg);
   const rs = mid(D.exercises.flatMap(e => e.ss ? [] : restsOf(doneSets(e))));
@@ -199,7 +199,7 @@ function writeLog() {
 }
 function reading() {
   const sets = heard(), pr = prevOf(cur()).sets, at = slots(Math.max(1, sets.length)), ok = sets.length && sets.every(isDone);
-  return `${sets.length ? `<div class="list">${sets.map((s, k) => { const g = gain(s, pr[at[k]]); return `<div class="set read"><span class="no">${at[k] + 1}</span><span class="what">${stepsOf(s).map(x => `<span class="bit"><b>${num(x.w) || x.b != null ? kg(wAsk(x)) + `</b> <i>${unitOf(x)}</i> ` : 'Body</b> '}<b class="rp">× ${reps(x)}</b>${x.slow ? '<em>slow</em>' : ''}${x.side ? `<em>${x.side === 'one' ? 'one side' : 'both'}</em>` : ''}</span>`).join('')}</span><span class="res${g && g.up ? ' up' : ''}">${g && !g.same ? g.text : ''}</span></div>`; }).join('')}</div>${sets.some(s => s.fill) ? '<p class="mute sm">What you left out is taken from last time.</p>' : ''}${sets.some(s => s.amb) ? '<button class="flip" data-a="flip">Swap kg and reps</button>' : ''}` : `<p class="mute sm">${S.txt.trim() ? 'I can’t read that yet. Try 12 reps 50 kg.' : 'Write it like your notes. A new line is a new set.'}</p><div class="egs">${['6x60 then 6x40', '12 reps 50 kg', 'slow'].map(t => `<button data-a="eg" data-t="${t}">${t}</button>`).join('')}</div>`}
+  return `${sets.length ? `<div class="list">${sets.map((s, k) => { const g = gain(s, pr[at[k]]); return `<div class="set read"><span class="no">${at[k] + 1}</span><span class="what">${stepsOf(s).map(x => `<span class="bit"><b>${num(x.w) || x.b != null ? kg(wSay(x)) + `</b> <i>${unitOf(x)}</i> ` : 'Body</b> '}<b class="rp">× ${reps(x)}</b>${x.slow ? '<em>slow</em>' : ''}${x.side ? `<em>${x.side === 'one' ? 'one side' : 'both'}</em>` : ''}</span>`).join('')}</span><span class="res${g && g.up ? ' up' : ''}">${g && !g.same ? g.text : ''}</span></div>`; }).join('')}</div>${sets.some(s => s.fill) ? '<p class="mute sm">What you left out is taken from last time.</p>' : ''}${sets.some(s => s.amb) ? '<button class="flip" data-a="flip">Swap kg and reps</button>' : ''}` : `<p class="mute sm">${S.txt.trim() ? 'I can’t read that yet. Try 12 reps 50 kg.' : 'Write it like your notes. A new line is a new set.'}</p><div class="egs">${['6x60 then 6x40', '12 reps 50 kg', 'slow'].map(t => `<button data-a="eg" data-t="${t}">${t}</button>`).join('')}</div>`}
   <button class="go" data-a="writelog"${ok ? '' : ' disabled'}>${sets.length > 1 ? `Log ${sets.length} sets` : D.pad.edit ? 'Save' : 'Log set'}</button>`;
 }
 // One list for three jobs: swap an exercise, add one while training, add one to a workout you are editing.
@@ -218,15 +218,15 @@ const reps = x => x.sec ? x.sec + ' s' : x.r == null ? '–' : num(x.r);
 const TILE = Object.fromEntries('Chest Back Shoulders Biceps Triceps Forearms Quads Core Glutes Hamstrings Calves'.split(' ').map(m => [m, m]).concat([['Upper Back', 'Upper-Back'], ['Traps', 'Upper-Back']]));
 const title = t => (t.typeLabel || t.label || 'Workout').replace(/^Custom • /, '');
 const tile = mu => TILE[mu] ? `<img src="img/${S.pal}/${TILE[mu]}.webp" alt="" width="68" height="68">` : '<i class="new"></i>';
-const unitOf = x => x.b != null ? 'kg a side' : 'kg', short = x => x.b != null ? `${kg(sideKg(x))} a side${x.sec != null ? `, ${num(x.sec)} s` : ` × ${reps(x)}`}` : x.sec != null ? `${num(x.w) ? kg(x.w) + ' kg, ' : ''}${num(x.sec)} s` : `${num(x.w) ? kg(x.w) : 'Body'} × ${reps(x)}`;
+const wSay = x => bySide(x) ? sideKg(x) : num(x.w), unitOf = x => bySide(x) ? 'kg a side' : 'kg', short = x => x.b != null ? `${bySide(x) ? `${kg(sideKg(x))} a side` : `${kg(x.w)} kg`}${x.sec != null ? `, ${num(x.sec)} s` : ` × ${reps(x)}`}` : x.sec != null ? `${num(x.w) ? kg(x.w) + ' kg, ' : ''}${num(x.sec)} s` : `${num(x.w) ? kg(x.w) : 'Body'} × ${reps(x)}`;
 const tags = x => (x.slow ? '<em>slow</em>' : '') + (x.side ? `<em>${x.side === 'one' ? 'one side' : 'both'}</em>` : '');
-const bit = x => `${num(x.w) || x.sec == null ? `<b>${num(x.w) || x.b != null ? kg(wAsk(x)) : 'Body'}</b>${num(x.w) || x.b != null ? ` <i>${unitOf(x)}</i>` : ''} ` : ''}<b class="${x.sec != null ? 'hs' : ''}">${x.sec != null ? num(x.sec) + ' s' : '× ' + reps(x)}</b>`;
+const bit = x => `${num(x.w) || x.sec == null ? `<b>${num(x.w) || x.b != null ? kg(wSay(x)) : 'Body'}</b>${num(x.w) || x.b != null ? ` <i>${unitOf(x)}</i>` : ''} ` : ''}<b class="${x.sec != null ? 'hs' : ''}">${x.sec != null ? num(x.sec) + ' s' : '× ' + reps(x)}</b>`;
 // A finished or coming set is one line. A drop set reads left to right: 60 × 6, then 40, 20, 12.
 function line(s) {
   const st = stepsOf(s), same = st.every(x => x.r === st[0].r && !x.sec);
   if (st.length === 1) return bit(s) + tags(s);
   if (st.length === 2 && !same) return st.map(bit).join('<u></u>');
-  return `<b>${st.map(x => kg(wAsk(x))).join('<u></u>')}</b>${s.b != null ? ' <i>a side</i>' : ''}${same ? ` <b>× ${reps(st[0])}</b>` : s.b != null ? '' : ` <i>kg</i>`}<em>${st.some(x => x.sec) ? 'mixed' : 'drop'}</em>`;
+  const sd = st.every(bySide); return `<b>${st.map(x => kg(sd ? sideKg(x) : num(x.w))).join('<u></u>')}</b> <i>${sd ? 'kg a side' : 'kg'}</i>${same ? ` <b>× ${reps(st[0])}</b> <i>each</i>` : ''}<em>${st.some(x => x.sec) ? 'mixed' : 'drop'}</em>`;
 }
 const padSet = p => Object.assign({}, p.steps[0], { drops: p.steps.slice(1) });
 // Rows are small and quiet: done above, to come below. The set or part you are on is the one large thing between them.
@@ -248,7 +248,7 @@ function focus(ex, p, key) {
   const pm = (f, unit, less, more) => `<div class="pm"><button data-a="bump" data-f="${f}" data-d="-1" aria-label="${less}">${IC.minus}</button><span>${unit}</span><button data-a="bump" data-f="${f}" data-d="1" aria-label="${more}">${IC.plus}</button></div>`;
   return `<div class="focus${S.hold ? ' holding' : ''}" data-key="${key}"><div class="cap"><span class="ttl">Set ${p.i + 1}${many ? `, part ${p.k + 1} of ${p.steps.length}` : ''}</span><span class="ref ${h[0]}">${h[1]}</span></div>
   <div class="num">${box('w', 'w', st.b != null ? 'Weight on one side in kg' : 'Weight in kg')}<i class="x">${f2 === 'sec' ? 'for' : '×'}</i>${box(f2, f2 === 'sec' ? 'r t' : 'r', f2 === 'sec' ? 'Seconds' : 'Reps')}</div>${twoLine(ex, st)}${chips(p, st)}
-  <div class="steps">${pm('w', unitOf(st), 'Less weight', 'More weight')}${f2 === 'sec' ? pm('sec', 'seconds', 'Fewer seconds', 'More seconds') : pm('r', (st.slow ? 'slow ' : '') + 'reps' + (st.side === 'one' ? ', 1 side' : ''), 'Fewer reps', 'More reps')}</div></div>`;
+  <div class="steps">${pm('w', st.b != null ? 'kg a side' : 'kg', 'Less weight', 'More weight')}${f2 === 'sec' ? pm('sec', 'seconds', 'Fewer seconds', 'More seconds') : pm('r', (st.slow ? 'slow ' : '') + 'reps' + (st.side === 'one' ? ', 1 side' : ''), 'Fewer reps', 'More reps')}</div></div>`;
 }
 function headline(p, l) {                         // the only sentence on the card: what to beat, or that you are beating it
   if (!l) return ['', prevOf(cur()).sets.length ? 'Extra set' : 'First time'];
@@ -308,7 +308,7 @@ function trend(name, t, q) {
 }
 const lastKg = t => Math.round(t.exercises.reduce((n, e) => { const q = Data.last(e.name, t); return n + (q ? exVolume({ sets: q.sets }) : 0); }, 0));
 const dropsOf = b => { const n = ((b && b.drops) || []).length; return n ? n > 1 ? ` + ${n} more parts` : b.drops[0].sec ? ' + a hold' : ' + a drop' : ''; };
-const best1 = b => best2(b) + dropsOf(b), best2 = b => b && b.b != null ? `${kg(b.w)} kg${b.sec != null ? `, ${num(b.sec)} s` : ` × ${reps(b)}`}, ${kg(sideKg(b))} a side` : b ? short(b).replace(' ×', ' kg ×').replace('Body kg', 'Body') : '';
+const best1 = b => best2(b) + dropsOf(b), best2 = b => b && b.b != null ? `${kg(b.w)} kg${b.sec != null ? `, ${num(b.sec)} s` : ` × ${reps(b)}`}${bySide(b) ? `, ${kg(sideKg(b))} a side` : ''}` : b ? short(b).replace(' ×', ' kg ×').replace('Body kg', 'Body') : '';
 const li = (name, sub, up, lad, tap) => `<button class="lr" ${tap}><p><b>${esc(name)}</b><span>${sub}${up ? `<em>${up}</em>` : ''}</span></p>${lad}</button>`;
 const notesCard = () => { const notes = Share.notes.filter(x => !x.seen); return notes.length ? `<button class="card said wide" data-a="coachnotes">${IC.note}<span><b>${plural(notes.length, 'note')} from ${esc(notes[notes.length - 1].from || 'your coach')}</b> ${esc(notes[notes.length - 1].text)}</span></button>` : ''; };
 function viewHome() {

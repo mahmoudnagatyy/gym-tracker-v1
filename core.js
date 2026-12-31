@@ -376,7 +376,8 @@ const setVolume = s => stepsOf(s).reduce((t, x) => t + num(x.w) * num(x.r), 0);
 const exVolume = ex => doneSets(ex).reduce((t, s) => t + setVolume(s), 0);
 const e1rm = s => (num(s.w) > 0 && num(s.r) > 0 && !s.sec) ? (num(s.r) === 1 ? num(s.w) : num(s.w) * (1 + num(s.r) / 30)) : 0;
 // A set entered by its side keeps the bar it was on (b); w is always the total. See sides.js.
-const sideKg = x => Math.round(Math.max(0, num(x.w) - num(x.b)) / 2 * 100) / 100, wAsk = x => x.b != null ? sideKg(x) : num(x.w);
+const sideKg = x => Math.round(Math.max(0, num(x.w) - num(x.b)) / 2 * 100) / 100, wAsk = x => x.b != null ? sideKg(x) : num(x.w),
+  bySide = x => x.b != null && !x.tt && sideKg(x) > 0;                 // shown by its side: not the empty bar, and not a weight that was given as a whole (tt)
 // How sets are compared, everywhere: by the volume of the whole set, weight × reps with its drops counted. Weight alone never decides.
 // With no weight there is no volume, so reps are compared; a hold goes by its seconds, times the weight held if there is one. A set with a weight beats one without.
 const total1 = (s, f) => stepsOf(s).reduce((t, x) => t + num(f(x)), 0);
@@ -386,8 +387,8 @@ const better = (a, b) => cmpSet(a, b) > 0;
 const topSet = sets => sets.reduce((b, s) => !b || better(s, b) || (!better(b, s) && num(s.w) > num(b.w)) ? s : b, null);
 const stepText = x => {
   const side = x.side === 'one' ? ' one side' : x.side === 'both' ? ' both' : '';
-  if (num(x.sec) > 0) return `${kg(x.w)} kg${x.b != null ? ` (${kg(sideKg(x))} a side)` : ''}, ${num(x.sec)} s hold${side}`;
-  const w = num(x.w) > 0 || x.b != null ? `${kg(x.w)} kg${x.b != null ? ` (${kg(sideKg(x))} a side)` : ''}` : 'Body';
+  if (num(x.sec) > 0) return `${kg(x.w)} kg${bySide(x) ? ` (${kg(sideKg(x))} a side)` : ''}, ${num(x.sec)} s hold${side}`;
+  const w = num(x.w) > 0 || x.b != null ? `${kg(x.w)} kg${bySide(x) ? ` (${kg(sideKg(x))} a side)` : ''}` : 'Body';
   return (x.r == null || x.r === '' ? w : `${w} × ${num(x.r)}`) + side + (x.slow ? ' slow' : '');
 };
 const setText = s => stepsOf(s).map(stepText).join(', then ');
@@ -591,7 +592,7 @@ const Data = {
   // schema 'axis.day/1': see docs/day-record.md. Nothing leaves the phone from here.
   // gapSec is what the clock saw between two logged sets; restSec is that less the set itself, an estimate (none for the first set of an exercise).
   setRecord(x, i) {
-    return { rpe: x.rpe || null, gapSec: x.restMs ? Math.round(x.restMs / 1000) : null, restSec: i ? restOf(x) : null, at: x.at || null,
+    return { rpe: x.rpe || null, gapSec: x.restMs ? Math.round(x.restMs / 1000) : null, restSec: i ? restOf(x) : null, at: x.at || null, ...(x.rd ? { round: num(x.rd) } : {}), ...(x.tt ? { whole: true } : {}),
       steps: stepsOf(x).map(q => Object.assign(q.b != null ? { barKg: num(q.b) } : {}, { kg: num(q.w), reps: q.sec ? null : (q.r == null ? null : num(q.r)), holdSec: num(q.sec) || null, side: q.side || null, slow: !!q.slow })) };
   },
   day(date) {

@@ -15,7 +15,7 @@ Everything a coach sees is built from one shape, `axis.day/1`, made by `Data.day
 | `measurementsCm` | `{ Waist: 84, … }`. Sent only with body weight. Progress photos are never sent |
 | `workouts[]` | `id`, `name`, `startedAt`, `minutes`, `volumeKg`, `exercises[]` |
 | `exercises[]` | `name`, `muscle`, `superset` (same value means done together), `notes`, `sets[]`, `previous[]` (last time's sets) |
-| `sets[]` | `rpe`, `gapSec` (seconds between two logged sets), `restSec` (that less the set itself, an estimate, none before the first set), `at`, `steps[]` |
+| `sets[]` | `round` (which round of a superset) and `whole` (the weight was given as a whole, so it is shown as one), when known, `rpe`, `gapSec` (seconds between two logged sets), `restSec` (that less the set itself, an estimate, none before the first set), `at`, `steps[]` |
 | `steps[]` | `kg`, `reps` (or `null`), `holdSec`, `side` (`one`, `both` or `null`), `slow`, and `barKg` when it was entered by one side: `kg` is always the whole weight, so one side is `(kg - barKg) / 2`. A normal set has one step. A drop set has one per drop |
 | `coachNotes[]` | Notes that came back for that day |
 
@@ -54,3 +54,7 @@ One invite, opened once within 7 days, joins a person and a coach through a priv
 - **Stopping:** either side can. The database deletes the days and notes at once and gives nothing for either secret from then on. What already reached the coach's phone stays there, unless the person asks for it back.
 - **Many clients:** one link each, kept apart. A coach whose first client is linked can invite the others from the app.
 - **Not in a backup:** the secrets (`axis_coach_link`, `axis_client_links`) stay in this browser. On a new phone, connect again.
+
+## Left for you (`extra.js`)
+
+Something asked for can be put in one finished workout without a tap: sets that weren't logged, or a correction of the order and the superset. It waits as one row in the private database, for one box or one link, and only a phone that holds that secret is told. The phone counts what is there already, changes that one workout, says so on the home screen with Undo, and marks the row as taken. No such workout: nothing changes and it waits.
